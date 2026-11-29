@@ -21,8 +21,9 @@
 #   rtc-ship.sh --versions-only <worktree-dir>  the version gate alone (fast, pre-commit)
 #   rtc-ship.sh --check-versions <worktree-dir>  alias of --versions-only (check-only, writes nothing)
 #   rtc-ship.sh --bump-versions <worktree-dir> <version> [title]  rewrite the declared version
-#                   surfaces; with a title, the new CHANGELOG section is seeded with it (not the
-#                   placeholder — the door refuses to ship a placeholder section, 2026-11-16)
+#                   surfaces; with a title it becomes the new CHANGELOG heading's subtitle (never
+#                   the previous entry's, 2026-11-29) and the section body keeps the placeholder
+#                   the door refuses to publish until real notes are written (2026-11-16)
 #   rtc-ship.sh --which-config                print the config this repo would use and exit
 #   rtc-ship.sh --tag-gate <worktree-dir> <ref> <version>   assert the COMMITTED tree at <ref>
 #                   carries <version> on every declared surface — the ship runs this after the
@@ -684,7 +685,16 @@ if cp and os.path.exists(cp):
             # ANY '#' line and could insert mid-file).
             newhead = re.sub(r'[0-9]+\.[0-9]+\.[0-9]+', v, m.group(0), count=1)
             newhead = re.sub(r'20\d\d-\d\d-\d\d', datetime.date.today().isoformat(), newhead)
-            entry = newhead + "\n\n- " + (btitle or "(release notes go here)") + "\n"
+            # C2 (2026-11-29): the subtitle is the TITLE ARGUMENT — never the previous entry's
+            # (cost-tracker 0.25.1 shipped "<0.25.0's subtitle>", the title landing as a bullet).
+            # Keep the inherited structure (level, brackets, date) and cut everything after the
+            # date — or after the version, when the style carries no date — then add the title
+            # as the only subtitle. The body keeps the placeholder the door refuses to publish.
+            parts = re.split(r'\s+—\s+', newhead)
+            newhead = parts[0] + (" — " + parts[1] if len(parts) > 1 and re.fullmatch(r"20\d\d-\d\d-\d\d", parts[1]) else "")
+            if btitle:
+                newhead += " — " + btitle
+            entry = newhead + "\n\n- (release notes go here)\n"
             pos = m.start()
         else:
             # First release: no versioned heading yet — insert after the leading
@@ -693,7 +703,9 @@ if cp and os.path.exists(cp):
             # never be swallowed into the lead block and the entry land AFTER it
             # (waypoint run-to-completion-bump).
             newhead = "## [%s] — %s" % (v, datetime.date.today().isoformat())
-            entry = newhead + "\n\n- " + (btitle or "(release notes go here)") + "\n"
+            if btitle:
+                newhead += " — " + btitle
+            entry = newhead + "\n\n- (release notes go here)\n"
             lead = re.match(r'(?:[ \t]*\n|#[^#\n][^\n]*\n|<!--[\s\S]*?-->[^\n]*\n)+', text)
             pos = lead.end() if lead else 0
         write_atomic(cp, text[:pos] + entry + ("\n" if pos else "") + text[pos:])
@@ -1364,6 +1376,14 @@ BR=$(git branch --show-current)
 # The ship merges a BRANCH, so refuse at the door with the remedy.
 [ -n "$BR" ] || { echo "✖ $WT is on a detached HEAD — the ship merges a branch, so create one first:" >&2
                   echo "     git -C $WT switch -c <branch-name>" >&2; exit 1; }
+# 1.7.8 (C1): a THROWAWAY gate branch checked out here means an earlier ship died inside the gated
+# rebase window — measured: the pre-fix loop shipped such a checkout end to end (merged, tagged,
+# released). Refuse at the door and name the recovery.
+case "$BR" in
+  rtc-gate/*) echo "✖ $WT is on '$BR' — a throwaway gate branch from an interrupted ship." >&2
+              echo "  recover the real branch first: git -C $WT switch <branch> (then branch -D this one)" >&2
+              exit 2 ;;
+esac
 TOP=$(git rev-parse --show-toplevel)
 MAIN=${RTC_MAIN:-$(git rev-parse --git-common-dir | sed 's#/.git$##')}
 PREFIX=$(cfg_get "tag_prefix" "")
@@ -1435,13 +1455,30 @@ fi
 # The header has always promised it and fa-ship.sh did it; the port had no `git rebase` call, so a
 # branch behind the default branch passed every gate and then died at `merge --ff-only`. A conflict
 # is aborted (never left half-rebased) and stops the ship before anything is tested or published.
+# 1.7.8 (C1): the rebase AND every gate run on a THROWAWAY branch. The in-place rebase rewrote the
+# real branch BEFORE the gates, so a failed gate left it rebased — patch-ids identical, shas new —
+# and the next push of the SAME work was non-fast-forward (seen 3x, 2026-11-28/29). The real branch
+# moves only after every gate passes; on any failure gate_fail restores it and deletes the
+# throwaway (the INT/TERM trap gives signals the same treatment).
 mkdir -p "$SHIP_LOG_DIR"
 git fetch -q origin
-if ! git rebase -q "origin/$DEFAULT_BRANCH" >"$SHIP_LOG_DIR/rebase.log" 2>&1; then
+GATE_BR="rtc-gate/${BR}-$(date +%s)"
+gate_restore() {  # undo the throwaway checkout; idempotent, every step optional
   git rebase --abort >/dev/null 2>&1 || true
+  git checkout -q "$BR" >/dev/null 2>&1 || true
+  git branch -qD "$GATE_BR" >/dev/null 2>&1 || true
+}
+gate_fail() {  # gate_fail <rc> — restore the real branch, drop the throwaway, exit
+  local rc=$1
+  gate_restore
+  exit "$rc"
+}
+trap 'gate_restore; exit 130' INT TERM
+git checkout -q -B "$GATE_BR" 2>/dev/null || { echo "✖ could not create the throwaway gate branch $GATE_BR" >&2; exit 2; }
+if ! git rebase -q "origin/$DEFAULT_BRANCH" >"$SHIP_LOG_DIR/rebase.log" 2>&1; then
   echo "✖ rebase onto origin/$DEFAULT_BRANCH failed — resolve it in $WT, then re-run:" >&2
   sed 's/^/      /' "$SHIP_LOG_DIR/rebase.log" | tail -n 15 >&2
-  exit 1
+  gate_fail 1
 fi
 # --- the committed branch must still carry $V after the rebase ----------------------------------
 # The door compared the WORKTREE to $V before the rebase; version_gate compares the surfaces with
@@ -1449,10 +1486,10 @@ fi
 # altered the bump commit sailed through both and the tag landed on the old version (free-agents
 # v0.65.0 shipped on a 0.64.2 tree, 2026-11-28; the tag had to be moved). tag_gate reads the
 # committed tree — refuse here, before any gate runs, and name the remedy.
-if ! tag_gate "$WT" "$BR"; then
-  echo "✖ the rebase left $BR without ${PREFIX}${V} on every declared surface — the bump commit" >&2
+if ! tag_gate "$WT" "$GATE_BR"; then
+  echo "✖ the committed tree at the gate ref lacks ${PREFIX}${V} on a declared surface — the bump commit" >&2
   echo "  was dropped or altered: re-run 'rtc-ship.sh --bump-versions $WT $V', commit, re-run the ship" >&2
-  exit 1
+  gate_fail 1
 fi
 
 # --- the CHANGELOG keeps every released entry, once ------------------------------------------
@@ -1507,22 +1544,27 @@ sys.exit(1 if bad else 0)
 PYEOF
   then
     echo "✖ $door_changelog lost or duplicated a released entry — ship refused before any gate" >&2
-    exit 1
+    gate_fail 1
   fi
 fi
 
 # --- the version gate, where a hand-rolled ship skips it --------------------------------
 # It runs AFTER the rebase and BEFORE the merge, because the bump lands between "suite green"
 # and "PR opened". This is the gate whose absence let 0.43.2 ship split.
-if ! version_gate; then echo "✖ version surfaces disagree — see above. Ship refused." >&2; exit 1; fi
+if ! version_gate; then echo "✖ version surfaces disagree — see above. Ship refused." >&2; gate_fail 1; fi
 # Pre-flight runs exactly ONCE: inside gates() (concurrently with the main suite), or on its own when
 # the suite gates are skipped. The standalone call used to be `hook pre-flight` — no `.sh`, so it
 # looked for a file that never exists and RTC_SKIP_TESTS=1 ships ran no pre-flight at all.
 # gates() already resolves its own vocabulary (124 when any gate STALLED, 1 otherwise) at its
 # single exit — propagate it instead of flattening every failure to 1, so callers can branch on
 # the stall code. `|| exit $?` reads gates' rc: in `a || b`, $? inside b is a's status.
-if [ "${RTC_SKIP_TESTS:-0}" != 1 ]; then gates || exit $?
-else hook pre-flight.sh || exit $?; fi
+if [ "${RTC_SKIP_TESTS:-0}" != 1 ]; then gates || gate_fail $?
+else hook pre-flight.sh || gate_fail $?; fi
+# Every gate passed on the throwaway checkout — only NOW does the real branch move onto the gated
+# tip (C1). From here the rebased branch IS the shipping state.
+git checkout -q -B "$BR" 2>/dev/null || { echo "✖ could not move $BR onto the gated tip" >&2; gate_fail 1; }
+trap - INT TERM
+git branch -qD "$GATE_BR" >/dev/null 2>&1 || true
 
 cd "$MAIN"
 # Two routes to the same published result. CLASSIC: the canonical checkout is clean on the default
