@@ -21,8 +21,9 @@
 #   rtc-ship.sh --versions-only <worktree-dir>  the version gate alone (fast, pre-commit)
 #   rtc-ship.sh --check-versions <worktree-dir>  alias of --versions-only (check-only, writes nothing)
 #   rtc-ship.sh --bump-versions <worktree-dir> <version> [title]  rewrite the declared version
-#                   surfaces; with a title, the new CHANGELOG section is seeded with it (not the
-#                   placeholder — the door refuses to ship a placeholder section, 2026-11-16)
+#                   surfaces; with a title it becomes the new CHANGELOG heading's subtitle (never
+#                   the previous entry's, 2026-11-29) and the section body keeps the placeholder
+#                   the door refuses to publish until real notes are written (2026-11-16)
 #   rtc-ship.sh --which-config                print the config this repo would use and exit
 #   rtc-ship.sh --tag-gate <worktree-dir> <ref> <version>   assert the COMMITTED tree at <ref>
 #                   carries <version> on every declared surface — the ship runs this after the
@@ -755,7 +756,16 @@ if cp and os.path.exists(cp):
             # ANY '#' line and could insert mid-file).
             newhead = re.sub(r'[0-9]+\.[0-9]+\.[0-9]+', v, m.group(0), count=1)
             newhead = re.sub(r'20\d\d-\d\d-\d\d', datetime.date.today().isoformat(), newhead)
-            entry = newhead + "\n\n- " + (btitle or "(release notes go here)") + "\n"
+            # C2 (2026-11-29): the subtitle is the TITLE ARGUMENT — never the previous entry's
+            # (cost-tracker 0.25.1 shipped "<0.25.0's subtitle>", the title landing as a bullet).
+            # Keep the inherited structure (level, brackets, date) and cut everything after the
+            # date — or after the version, when the style carries no date — then add the title
+            # as the only subtitle. The body keeps the placeholder the door refuses to publish.
+            parts = re.split(r'\s+—\s+', newhead)
+            newhead = parts[0] + (" — " + parts[1] if len(parts) > 1 and re.fullmatch(r"20\d\d-\d\d-\d\d", parts[1]) else "")
+            if btitle:
+                newhead += " — " + btitle
+            entry = newhead + "\n\n- (release notes go here)\n"
             pos = m.start()
         else:
             # First release: no versioned heading yet — insert after the leading
@@ -764,7 +774,9 @@ if cp and os.path.exists(cp):
             # never be swallowed into the lead block and the entry land AFTER it
             # (waypoint run-to-completion-bump).
             newhead = "## [%s] — %s" % (v, datetime.date.today().isoformat())
-            entry = newhead + "\n\n- " + (btitle or "(release notes go here)") + "\n"
+            if btitle:
+                newhead += " — " + btitle
+            entry = newhead + "\n\n- (release notes go here)\n"
             lead = re.match(r'(?:[ \t]*\n|#[^#\n][^\n]*\n|<!--[\s\S]*?-->[^\n]*\n)+', text)
             pos = lead.end() if lead else 0
         write_atomic(cp, text[:pos] + entry + ("\n" if pos else "") + text[pos:])
