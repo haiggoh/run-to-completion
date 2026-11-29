@@ -44,8 +44,11 @@ HOOK
 
 # (1) main moved since the branch forked: the rebase rewrites every branch commit, the guard
 # refuses an unproven delete, and the proof (patch-ids of the rebased copies) must unlock the
-# deletion through the override.
+# deletion through the override. One branch commit touches ONLY a subdirectory — a `git diff-tree
+# -p` without -r stops at the top level and yields no patch for it, so this also pins the recursion.
 D="$TMP/p1"; rehearse "$D"
+( cd "$D/wt" && mkdir -p src && echo deep > src/deep.txt && git add src \
+    && git -c user.email=t@t -c user.name=t commit -qm "subdir change" )
 ( cd "$D/wt" && git push -q origin feat/ship )
 ( cd "$D/main" && echo moved > moved.txt && git add moved.txt \
     && git -c user.email=t@t -c user.name=t commit -qm "main moved on" && git push -q origin main )
@@ -53,7 +56,8 @@ install_wys_stub "$D/main"
 is "a ship whose rebase rewrote the branch deletes origin/<branch>" "0" "$(ship_c "$D")"
 is "  the remote branch is gone" "" \
    "$(git -C "$D/origin.git" for-each-ref --format='%(refname:short)' refs/heads | grep -x feat/ship || echo '')"
-has "  and the deletion names its proof" "$(cat "$D/out")" "content proven"
+has "  and the deletion names its proof" "$(cat "$D/out")" \
+    "content proven: every commit it carries is on origin/main by patch-id"
 
 # (2) a concurrent push landed on origin/<branch> while the ship ran: a commit the local branch
 # never had and the default branch never gets. No proof can hold, so the branch is KEPT — loudly —
@@ -81,5 +85,19 @@ is "the no-op-rebase ship still deletes origin/<branch>" "0" "$(ship_c "$D")"
 is "  the remote branch is gone" "" \
    "$(git -C "$D/origin.git" for-each-ref --format='%(refname:short)' refs/heads | grep -x feat/ship || echo '')"
 has "  and the ancestor proof is named" "$(cat "$D/out")" "content proven: its tip is already an ancestor"
+
+# (4) the TREE proof against the TAGGED release commit, which neither the ancestor nor the
+# patch-id proof covers: the branch was SQUASH-merged onto the default branch elsewhere — one
+# commit with the branch's exact tree, no shared shas — so this ship's default range is empty and
+# only a tree match against what was shipped can prove the content.
+D="$TMP/p4"; rehearse "$D"
+( cd "$D/wt" && git push -q origin feat/ship )
+( cd "$D/main" && git merge --squash feat/ship >/dev/null \
+    && git -c user.email=t@t -c user.name=t commit -qm "squash 0.2.0" && git push -q origin main )
+install_wys_stub "$D/main"
+is "a ship of a branch already squash-merged onto the default branch deletes origin/<branch>" "0" "$(ship_c "$D")"
+is "  the remote branch is gone" "" \
+   "$(git -C "$D/origin.git" for-each-ref --format='%(refname:short)' refs/heads | grep -x feat/ship || echo '')"
+has "  and the tree proof is named" "$(cat "$D/out")" "content proven: its tip's tree matches the tagged release v0.2.0"
 
 summary

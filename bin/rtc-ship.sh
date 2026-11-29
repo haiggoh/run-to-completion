@@ -1183,28 +1183,44 @@ cleanup_extra() {  # print one RELATIVE path per line for everything a reaper wo
 # guard exempts deletions only, so its force-push refusal stays armed). Without a proof the branch
 # is KEPT and announced — never deleted blind, never force-pushed.
 branch_proofs_on_default() {  # branch_proofs_on_default <branch> — print the proof and return 0, or return 1
-  local b=$1 upstream="origin/$DEFAULT_BRANCH" bt c pid range_pids
+  local b=$1 upstream="origin/$DEFAULT_BRANCH" bt c commits patch pid range_pids
   if git merge-base --is-ancestor "origin/$b" "$upstream" 2>/dev/null; then
     echo "its tip is already an ancestor of $upstream"
     return 0
   fi
-  [ -n "$PRE_SHIP_DEFAULT" ] || return 1
   bt=$(git rev-parse --verify --quiet "origin/$b^{tree}") || return 1
+  # The tagged release commit is ON the default branch (pushed with it): a tree match means the
+  # branch content is verbatim there — the squash-merged shape, whose changes never appear in any
+  # single commit of this ship's own range.
+  if [ -n "${PREFIX:-}${V:-}" ] \
+     && [ "$(git rev-parse --verify --quiet "${PREFIX}${V}^{commit}^{tree}" 2>/dev/null)" = "$bt" ]; then
+    echo "its tip's tree matches the tagged release ${PREFIX}${V}"
+    return 0
+  fi
+  [ -n "$PRE_SHIP_DEFAULT" ] || return 1
   for c in $(git rev-list "$upstream" "^$PRE_SHIP_DEFAULT"); do
     if [ "$(git rev-parse --verify --quiet "$c^{tree}")" = "$bt" ]; then
       echo "its tip's tree matches $upstream's new history"
       return 0
     fi
   done
+  # -r --root: -p already implies -r, but the intent is spelled out — a top-level truncation would
+  # hash a partial diff. A diff with no @@ hunks (empty, mode-only, rename-only) hashes to a
+  # filename-shaped id that can collide across different changes: unprovable, keep the branch.
   range_pids=$(git rev-list "$upstream" "^$PRE_SHIP_DEFAULT" | while IFS= read -r c; do
-      git diff-tree -p "$c" | git patch-id --stable | awk '{print $1}'
+      git diff-tree -p -r --root "$c" | git patch-id --stable | awk '{print $1}'
     done)
+  # A FAILED enumeration must never read as an EMPTY one: a rev-list failure here would otherwise
+  # skip the loop and vacuously "prove" the branch (review, 2026-11-29).
+  commits=$(git rev-list "origin/$b" --not "$upstream") || return 1
   while IFS= read -r c; do
     [ -n "$c" ] || continue
-    pid=$(git diff-tree -p "$c" | git patch-id --stable | awk '{print $1}')
+    patch=$(git diff-tree -p -r --root "$c") || return 1
+    printf '%s\n' "$patch" | grep -q '^@@' || return 1
+    pid=$(printf '%s\n' "$patch" | git patch-id --stable | awk '{print $1}')
     [ -n "$pid" ] || return 1
     printf '%s\n' "$range_pids" | grep -qx "$pid" || return 1
-  done < <(git rev-list "origin/$b" --not "$upstream")
+  done <<< "$commits"
   echo "every commit it carries is on $upstream by patch-id"
   return 0
 }
