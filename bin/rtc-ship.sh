@@ -1162,6 +1162,66 @@ cleanup_extra() {  # print one RELATIVE path per line for everything a reaper wo
       done
 }
 
+# --- proving a shipped branch's content is on the default branch -------------------------------
+# The rebase rewrites every branch commit (same patch-ids, new shas), so after the fast-forward
+# merge origin/<branch>'s tip is usually NOT an ancestor of origin/<default>, and watch-your-step's
+# git-level branch-delete guard (a pre-push hook installed in the global git config) rightly
+# refuses the cleanup's `git push --delete` — the branch's commits would be reachable from no
+# other ref. That refusal is why shipped branches piled up on origin (free-agents 0.66.1/0.67.0,
+# cost-tracker; found 2026-11-29). Deleting is still safe once the CONTENT is provably on the
+# default branch, three ways:
+#   ancestor: origin/<branch> is already contained — the no-op-rebase shape;
+#   tree:     its tip's tree equals a commit's tree in the range this ship added to the default
+#             branch — the content is there verbatim;
+#   patch-id: every commit it carries that the default branch does not already contain has its
+#             `git patch-id --stable` in that range — a rebase preserves patch-ids, so the
+#             rebased copies match.
+# The range is bounded by PRE_SHIP_DEFAULT (the default tip captured before the rebase): a match
+# there is one THIS ship put on the default branch, never some old commit a later revert undid.
+# An empty or merge diff carries no patch-id — unprovable, so the branch is kept. Only on a proof
+# is the deletion made through the guard's SANCTIONED override (WYS_ALLOW_BRANCH_DELETE=1: the
+# guard exempts deletions only, so its force-push refusal stays armed). Without a proof the branch
+# is KEPT and announced — never deleted blind, never force-pushed.
+branch_proofs_on_default() {  # branch_proofs_on_default <branch> — print the proof and return 0, or return 1
+  local b=$1 upstream="origin/$DEFAULT_BRANCH" bt c pid range_pids
+  if git merge-base --is-ancestor "origin/$b" "$upstream" 2>/dev/null; then
+    echo "its tip is already an ancestor of $upstream"
+    return 0
+  fi
+  [ -n "$PRE_SHIP_DEFAULT" ] || return 1
+  bt=$(git rev-parse --verify --quiet "origin/$b^{tree}") || return 1
+  for c in $(git rev-list "$upstream" "^$PRE_SHIP_DEFAULT"); do
+    if [ "$(git rev-parse --verify --quiet "$c^{tree}")" = "$bt" ]; then
+      echo "its tip's tree matches $upstream's new history"
+      return 0
+    fi
+  done
+  range_pids=$(git rev-list "$upstream" "^$PRE_SHIP_DEFAULT" | while IFS= read -r c; do
+      git diff-tree -p "$c" | git patch-id --stable | awk '{print $1}'
+    done)
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    pid=$(git diff-tree -p "$c" | git patch-id --stable | awk '{print $1}')
+    [ -n "$pid" ] || return 1
+    printf '%s\n' "$range_pids" | grep -qx "$pid" || return 1
+  done < <(git rev-list "origin/$b" --not "$upstream")
+  echo "every commit it carries is on $upstream by patch-id"
+  return 0
+}
+
+cleanup_delete_origin_branch() {  # delete origin/$BR only when its content is provably on $DEFAULT_BRANCH
+  local proof
+  if proof=$(branch_proofs_on_default "$BR"); then
+    # The override is the guard's own sanctioned remedy for a deliberate deletion, and the push is
+    # a pure --delete, so nothing else in it could ride the exemption.
+    if WYS_ALLOW_BRANCH_DELETE=1 git push -q origin --delete "$BR"; then
+      phase "cleanup: deleted origin/$BR (content proven: $proof)"
+    fi
+  else
+    echo "⚠ cleanup: KEPT origin/$BR — no proof its content is on $DEFAULT_BRANCH (not an ancestor, no tree or patch-id match in this ship's range; a concurrent push may have landed there). Delete it by hand once verified." >&2
+  fi
+}
+
 cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch, and every branch
              # whose content is already on the default branch. Ported from fa-ship.sh, whose
              # routine has run in production since 2026-10-23; the CHANGELOG has advertised this
@@ -1187,7 +1247,7 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
     git worktree remove --force "$WT" && git branch -q -D "$BR" \
       && phase "cleanup: removed worktree $WT and branch $BR"
     if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
-      git push -q origin --delete "$BR" && phase "cleanup: deleted origin/$BR"
+      cleanup_delete_origin_branch
     fi
   else
     # Deletion is allowed ONLY after a timestamped backup of every uncommitted file that would be
@@ -1223,7 +1283,7 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
       git worktree remove --force "$WT" && git branch -q -D "$BR" \
         && phase "cleanup: removed worktree $WT (backed up first)"
       if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
-        git push -q origin --delete "$BR" && phase "cleanup: deleted origin/$BR"
+        cleanup_delete_origin_branch
       fi
     fi
   fi
@@ -1462,6 +1522,9 @@ fi
 # throwaway (the INT/TERM trap gives signals the same treatment).
 mkdir -p "$SHIP_LOG_DIR"
 git fetch -q origin
+# The default tip BEFORE the ship: the boundary of the range this ship adds to the default branch,
+# which cleanup's origin/<branch> delete-proof is measured against (branch_proofs_on_default below).
+PRE_SHIP_DEFAULT=$(git rev-parse --verify --quiet "origin/$DEFAULT_BRANCH^{commit}") || PRE_SHIP_DEFAULT=""
 GATE_BR="rtc-gate/${BR}-$(date +%s)"
 gate_restore() {  # undo the throwaway checkout; idempotent, every step optional
   git rebase --abort >/dev/null 2>&1 || true
