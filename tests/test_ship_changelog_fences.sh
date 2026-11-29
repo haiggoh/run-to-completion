@@ -82,14 +82,15 @@ F="$TMP/fx-bump-same"; rehearse "$F"
 with_changelog "$F" '# Changelog\n\n```\n## [0.2.0] — 2020-01-01\n```\n\n## [0.1.0] — 2020-01-01\n\nfirst\n'
 is "bump exits 0" "0" "$(bump_in "$F" 0.2.0 'BUMP-TITLE')"
 has "  a new entry was written" "$(cat "$F/bump")" "new top entry"
-is "  the real 0.2.0 entry carries the title" "- BUMP-TITLE" "$(python3 "$CL" section "$F/wt/CHANGELOG.md" 0.2.0 | tr -d '\n')"
+is "  the real 0.2.0 entry carries the title in its HEADING (C2: title = subtitle)" "1" \
+   "$(grep -c '^## \[0\.2\.0\] — [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] — BUMP-TITLE$' "$F/wt/CHANGELOG.md")"
 
 echo "== --bump-versions: the style source and insertion point are the first UNFENCED heading =="
 G="$TMP/fx-bump-style"; rehearse "$G"
 with_changelog "$G" '# Changelog\n\n```\n## [9.9.9] — 2020-01-01\n```\n\n## 0.1.0\n\nfirst\n'
 is "bump exits 0" "0" "$(bump_in "$G" 0.2.0 'G-TITLE')"
-is "  the entry is readable (not inserted inside the fence)" "- G-TITLE" "$(python3 "$CL" section "$G/wt/CHANGELOG.md" 0.2.0 | tr -d '\n')"
-is "  heading style copied from the real entry (unbracketed, undated)" "1" "$(grep -c '^## 0\.2\.0$' "$G/wt/CHANGELOG.md")"
+is "  the entry is readable (not inserted inside the fence)" "- (release notes go here)" "$(python3 "$CL" section "$G/wt/CHANGELOG.md" 0.2.0 | tr -d '\n')"
+is "  heading style copied, title as subtitle (unbracketed, undated)" "1" "$(grep -c '^## 0\.2\.0 — G-TITLE$' "$G/wt/CHANGELOG.md")"
 is "  the fenced example is untouched" "1" "$(grep -c '^## \[9\.9\.9\] — 2020-01-01$' "$G/wt/CHANGELOG.md")"
 
 echo "== this repo's own tests/test_version_consistency.sh reads the first UNFENCED heading =="
