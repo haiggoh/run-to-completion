@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.8] — 2026-11-30
+
+- feat: post-reap orphan warning naming the reaped worktree
+
+  After every successful reap (clean-tree and backup-first), cleanup now also prints
+  `⚠ worktree <WT> no longer exists — any shell or session whose cwd is inside it is
+  orphaned; cd elsewhere (e.g. cd ~) before the next command`. An in-rtc `$PWD` check
+  cannot see this route — the ship ran as `cd <canonical> && rtc-ship.sh <wt>` while the
+  harness session's cwd was left inside the worktree (3 recurrences on 2026-11-29, first
+  post-ship verify failed unrun). No warning on any keeping path (`--no-reap`,
+  `RTC_SKIP_CLEANUP=1`, `"reap": false`). Tests: positive pins on both reap paths naming
+  the exact reaped path, negative pins on both skip routes; full gate
+  (`parallel -j 12 bash ::: tests/test_*.sh`) green.
+
 ## [1.7.7] — 2026-11-28
 
 ### Fixed — the post-tag visibility probe works for PRIVATE repos

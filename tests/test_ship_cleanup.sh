@@ -13,6 +13,7 @@ is "  the branch is gone locally" "" "$(git -C "$D/main" branch --list feat/ship
 is "  the MERGED REMOTE ref is gone too" "" \
    "$(git -C "$D/origin.git" for-each-ref --format='%(refname:short)' refs/heads | grep -x feat/ship || echo '')"
 has "  and each step is reported" "$(cat "$D/out")" "cleanup: removed worktree"
+has "  and the orphan warning names the reaped worktree path" "$(cat "$D/out")" "⚠ worktree $D/wt no longer exists"
 has "  including the remote deletion" "$(cat "$D/out")" "cleanup: deleted origin/feat/ship"
 is "  and the release still reports live" "1" "$(grep -c 'is live' "$D/out")"
 is "  with nothing precious, no backup is taken" "0" "$(bk | wc -l | tr -d ' ')"
@@ -25,6 +26,7 @@ is "  and the remote ref" "feat/ship" \
    "$(git -C "$D/origin.git" for-each-ref --format='%(refname:short)' refs/heads | grep -x feat/ship || echo '')"
 is "  and the skip is announced, naming the route" "1" \
    "$(grep -c 'cleanup: skipped (RTC_SKIP_CLEANUP=1)' "$D/out")"
+is "  and no orphan warning on a skipped cleanup" "0" "$(grep -c 'no longer exists' "$D/out")"
 
 # A merged branch that ANOTHER worktree still has checked out must survive both sweeps: a
 # concurrent session may be standing in it. This is the guard that makes the routine safe to run

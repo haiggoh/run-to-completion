@@ -22,6 +22,7 @@ D="$TMP/u5"; rehearse "$D"
 is "a collapsed dir holding junk AND a real file is NOT noise" "0" "$(ship_c "$D")"
 is "  so the real file is rescued" "sub/ledger.md" "$(bk | grep -x 'sub/ledger.md' || echo '')"
 has "  and the rescue is reported" "$(cat "$D/out")" "backed up"
+has "  and the backup-first reap also warns, naming the reaped path" "$(cat "$D/out")" "⚠ worktree $D/wt no longer exists"
 
 # A DIRECTORY component excuses a path; a substring would excuse its neighbours too. 'myvenv/plan.md'
 # is a ledger, not a virtualenv — the second half of the same trap.
@@ -82,5 +83,6 @@ D="$TMP/u11"; rehearse "$D"
 is "a control-char ignored name does not fail the ship" "0" "$(ship_c "$D")"
 is "  but the worktree is KEPT (cannot tell what removal would lose)" "0" "$([ -d "$D/wt" ] && echo 0 || echo 1)"
 has "  and says why" "$(cat "$D/out")" "kept"
+is "  and no orphan warning when the worktree is kept" "0" "$(grep -c 'no longer exists' "$D/out")"
 
 summary

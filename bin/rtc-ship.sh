@@ -1172,7 +1172,9 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
   elif [ -n "$(git -C "$WT" status --porcelain)" ]; then
     echo "⚠ cleanup: kept $WT (the tree is dirty)" >&2
   elif [ -z "$extra" ]; then
-    git worktree remove --force "$WT" && git branch -q -D "$BR" \
+    git worktree remove --force "$WT" \
+      && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
+      && git branch -q -D "$BR" \
       && phase "cleanup: removed worktree $WT and branch $BR"
     if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
       git push -q origin --delete "$BR" && phase "cleanup: deleted origin/$BR"
@@ -1208,7 +1210,9 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
       # Count COPIED files, not listed lines: the log once reported the listed count after a
       # skipped copy, so "backed up N" could name files the backup never held.
       phase "cleanup: backed up $n file(s) to $bk"
-      git worktree remove --force "$WT" && git branch -q -D "$BR" \
+      git worktree remove --force "$WT" \
+        && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
+        && git branch -q -D "$BR" \
         && phase "cleanup: removed worktree $WT (backed up first)"
       if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
         git push -q origin --delete "$BR" && phase "cleanup: deleted origin/$BR"
