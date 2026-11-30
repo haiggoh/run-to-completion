@@ -57,7 +57,7 @@ printf '{"name":"rehearsal","version":"%s"}
 ' "$PUBLISHED_VERSION"
 STUB
 chmod +x "$d/bin/curl"
-is "a visible tag ships" "0" "$(cd "$d/wt" && PUBLISHED_VERSION=0.2.0 CALLS="$d/calls" PATH="$d/bin:$PATH" RTC_PLUGIN_CACHE="$d/cache" RTC_SKIP_TESTS=1 RTC_TAG_VISIBILITY_DELAY=0 bash "$ROOT/bin/rtc-ship.sh" "$d/wt" 0.2.0 'second' >/dev/null 2>&1; echo $?)"
+is "a visible tag ships" "0" "$(cd "$d/main" && PUBLISHED_VERSION=0.2.0 CALLS="$d/calls" PATH="$d/bin:$PATH" RTC_PLUGIN_CACHE="$d/cache" RTC_SKIP_TESTS=1 RTC_TAG_VISIBILITY_DELAY=0 bash "$ROOT/bin/rtc-ship.sh" "$d/wt" 0.2.0 'second' >/dev/null 2>&1; echo $?)"
 
 D="$TMP/r8"; rehearse "$D"; d=$D
 cat > "$d/bin/curl" <<'STUB'
@@ -68,7 +68,7 @@ printf '{"name":"rehearsal","version":"%s"}
 STUB
 chmod +x "$d/bin/curl"
 # the CDN is still serving the PREVIOUS version, and never catches up
-rc=$(cd "$d/wt" && PUBLISHED_VERSION=0.1.0 RTC_TAG_VISIBILITY_TRIES=2 RTC_TAG_VISIBILITY_DELAY=0 CALLS="$d/calls" PATH="$d/bin:$PATH" RTC_PLUGIN_CACHE="$d/cache" RTC_SKIP_TESTS=1 RTC_TAG_VISIBILITY_DELAY=0 RTC_SHIP_LOG_DIR="$d/logs" bash "$ROOT/bin/rtc-ship.sh" "$d/wt" 0.2.0 'second' >/dev/null 2>&1; echo $?)
+rc=$(cd "$d/main" && PUBLISHED_VERSION=0.1.0 RTC_TAG_VISIBILITY_TRIES=2 RTC_TAG_VISIBILITY_DELAY=0 CALLS="$d/calls" PATH="$d/bin:$PATH" RTC_PLUGIN_CACHE="$d/cache" RTC_SKIP_TESTS=1 RTC_TAG_VISIBILITY_DELAY=0 RTC_SHIP_LOG_DIR="$d/logs" bash "$ROOT/bin/rtc-ship.sh" "$d/wt" 0.2.0 'second' >/dev/null 2>&1; echo $?)
 is "an INVISIBLE tag fails the ship" "1" "$rc"
 
 # ---------------------------------------------------------------------------------------------
@@ -78,7 +78,7 @@ is "an INVISIBLE tag fails the ship" "1" "$rc"
 # ---------------------------------------------------------------------------------------------
 ship_bare() {  # ship_bare <dir> <version> — the loop with ONLY the stubs and the system bin dirs
   local d=$1
-  ( cd "$d/wt" && CALLS="$d/calls" PATH="$d/bin:/usr/bin:/bin" RTC_SKIP_TESTS=1 \
+  ( cd "$d/main" && CALLS="$d/calls" PATH="$d/bin:/usr/bin:/bin" RTC_SKIP_TESTS=1 \
       RTC_PLUGIN_CACHE="$d/cache" RTC_TAG_VISIBILITY_DELAY=0 PUBLISHED_VERSION="$2" \
       RTC_SHIP_LOG_DIR="$d/logs" bash "$ROOT/bin/rtc-ship.sh" "$d/wt" "$2" 'second' >"$d/out" 2>&1; echo $? )
 }
@@ -109,7 +109,7 @@ D="$TMP/r10"; rehearse "$D"; counting_preflight "$D"
 mkdir -p "$D/home/.local/bin"
 printf '#!/usr/bin/env bash\necho "1 passed in 0.01s"\n' > "$D/home/.local/bin/pytest"
 chmod +x "$D/home/.local/bin/pytest"
-rc=$(cd "$D/wt" && HOME="$D/home" PF_COUNT="$D/pf.count" CALLS="$D/calls" PATH="$D/bin:$PATH" \
+rc=$(cd "$D/main" && HOME="$D/home" PF_COUNT="$D/pf.count" CALLS="$D/calls" PATH="$D/bin:$PATH" \
        RTC_PLUGIN_CACHE="$D/cache" RTC_TAG_VISIBILITY_DELAY=0 PUBLISHED_VERSION=0.2.0 \
        bash "$ROOT/bin/rtc-ship.sh" "$D/wt" 0.2.0 'second' >"$D/out" 2>&1; echo $?)
 is "a GATED ship ships" "0" "$rc"
@@ -119,7 +119,7 @@ is "  and runs pre-flight exactly once (not also as a hook)" "1" "$(wc -l < "$D/
 # ~/.local/bin/pytest, a pytest on PATH — the gate must use it.
 D="$TMP/r15"; rehearse "$D"; counting_preflight "$D"; mkdir -p "$D/home"
 printf '#!/usr/bin/env bash\necho ran >> "$PYT_COUNT"; echo "1 passed in 0.01s"\n' > "$D/bin/pytest"; chmod +x "$D/bin/pytest"
-rc=$(cd "$D/wt" && HOME="$D/home" PYT_COUNT="$D/pyt.count" PF_COUNT="$D/pf.count" CALLS="$D/calls" PATH="$D/bin:$PATH" \
+rc=$(cd "$D/main" && HOME="$D/home" PYT_COUNT="$D/pyt.count" PF_COUNT="$D/pf.count" CALLS="$D/calls" PATH="$D/bin:$PATH" \
        RTC_PLUGIN_CACHE="$D/cache" RTC_TAG_VISIBILITY_DELAY=0 PUBLISHED_VERSION=0.2.0 \
        bash "$ROOT/bin/rtc-ship.sh" "$D/wt" 0.2.0 'second' >"$D/out" 2>&1; echo $?)
 is "with no ~/.local/bin/pytest, a GATED ship uses the pytest on PATH" "0" "$rc"
@@ -151,7 +151,7 @@ has "  crediting get-haiggoh" "$(cat "$D/out")" "refreshed by get-haiggoh"
 is "  and claude is never called" "0" "$(grep -c '^claude ' "$D/calls")"
 
 D="$TMP/r19"; rehearse "$D"; fake_cache "$D" 0.1.0; claude_stub "$D"
-rc=$(cd "$D/wt" && CALLS="$D/calls" PATH="$D/bin:/usr/bin:/bin" RTC_SKIP_TESTS=1 \
+rc=$(cd "$D/main" && CALLS="$D/calls" PATH="$D/bin:/usr/bin:/bin" RTC_SKIP_TESTS=1 \
       RTC_PLUGIN_CACHE="$D/cache" RTC_TAG_VISIBILITY_DELAY=0 PUBLISHED_VERSION=0.2.0 \
       RTC_TAG_VISIBILITY=0 RTC_SHIP_LOG_DIR="$D/logs" \
       bash "$ROOT/bin/rtc-ship.sh" "$D/wt" 0.2.0 'second' >"$D/out" 2>&1; echo $?)

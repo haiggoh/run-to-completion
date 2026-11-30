@@ -106,7 +106,9 @@ ship() {  # ship <dir> [extra rtc-ship args...] — run the loop with the stubs 
   # RTC_BACKUP_DIR is pinned to the scratch tree in EVERY ship, not just the cleanup tests: the
   # loop now reaps the shipped worktree, and a rehearsal that wrote a backup into the real
   # $HOME/.claude/backups would be wrecking the machine it runs on.
-  ( cd "$d/wt" && CALLS="$d/calls" PATH="$d/bin:$PATH" RTC_SKIP_TESTS=1 \
+  # The ship is launched from the CANONICAL checkout, not the worktree: the caller-cwd guard
+  # refuses a ship whose caller stands inside the worktree it reaps (2026-11-28 recurrence).
+  ( cd "$d/main" && CALLS="$d/calls" PATH="$d/bin:$PATH" RTC_SKIP_TESTS=1 \
       RTC_PLUGIN_CACHE="$d/cache" RTC_BACKUP_DIR="$TMP/bk" RTC_TAG_VISIBILITY_DELAY=0 \
       PUBLISHED_VERSION=0.2.0 RTC_SHIP_LOG_DIR="$d/logs" \
       "$ROOT/bin/rtc-ship.sh" "$d/wt" "$@" ) >"$d/out" 2>&1
@@ -146,7 +148,7 @@ ship_c() {  # ship_c <dir> [VAR=val ...] — a ship with cleanup on and backups 
   # `env`, not an assignment prefix: a bare "$@" anywhere in the prefix makes bash treat every
   # VAR=val AFTER it as a COMMAND word (exit 127, "command not found"), so the extra
   # RTC_SKIP_CLEANUP-style overrides could never be spliced in that way.
-  ( cd "$d/wt" && env CALLS="$d/calls" PATH="$d/bin:$PATH" RTC_SKIP_TESTS=1 \
+  ( cd "$d/main" && env CALLS="$d/calls" PATH="$d/bin:$PATH" RTC_SKIP_TESTS=1 \
       RTC_PLUGIN_CACHE="$d/cache" RTC_BACKUP_DIR="$TMP/bk" RTC_TAG_VISIBILITY_DELAY=0 \
       PUBLISHED_VERSION=0.2.0 RTC_SHIP_LOG_DIR="$d/logs" "$@" bash "$ROOT/bin/rtc-ship.sh" "$d/wt" 0.2.0 'second' ) >"$d/out" 2>&1
   echo $?

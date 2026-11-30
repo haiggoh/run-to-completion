@@ -305,6 +305,16 @@ Reaping is the **default**, and any one of three opt-outs skips the whole cleanu
   a boolean fails the ship **before** anything irreversible runs);
 - `RTC_SKIP_CLEANUP=1` — the environment route, for scripted invocations.
 
+The reap deletes the worktree's directory, and a shell standing inside it loses its working
+directory when that happens (measured three times, latest 2026-11-28). So when reaping is on,
+the door **refuses with exit 2** if the caller's own cwd *or any ancestor process's cwd* lies
+inside the worktree — the ancestor walk matters because the ship often runs as
+`cd <canonical> && rtc-ship.sh <wt>` in a background shell, whose `cd` does not move the session
+shell. Run the ship from the canonical checkout (`cd <repo>`, then invoke it) or pass
+`--no-reap`. After a real reap the output also prints a loud line naming the removed worktree
+and the `cd` remedy, so the background route — which never trips the door — still tells the
+caller whose cwd died.
+
 Nothing is lost to a judgment call. What may be reaped without a backup is decided in
 `cleanup_extra()`, and its rules match those of a separate manual `worktree remove` guard —
 deliberately **duplicated rather than shared**, because this is the *automatic* path: an
