@@ -311,9 +311,9 @@ the door **refuses with exit 2** if the caller's own cwd *or any ancestor proces
 inside the worktree — the ancestor walk matters because the ship often runs as
 `cd <canonical> && rtc-ship.sh <wt>` in a background shell, whose `cd` does not move the session
 shell. Run the ship from the canonical checkout (`cd <repo>`, then invoke it) or pass
-`--no-reap`. After a real reap the output also prints a loud line naming the removed worktree
-and the `cd` remedy, so the background route — which never trips the door — still tells the
-caller whose cwd died.
+`--no-reap`. After a real reap the output also prints the orphan warning naming the removed
+worktree and the `cd` remedy (since 1.7.8), so the background route — which never trips the
+door — still tells the caller whose cwd died.
 
 Nothing is lost to a judgment call. What may be reaped without a backup is decided in
 `cleanup_extra()`, and its rules match those of a separate manual `worktree remove` guard —

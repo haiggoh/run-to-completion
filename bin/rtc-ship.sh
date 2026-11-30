@@ -1158,7 +1158,7 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
              # whose content is already on the default branch. Ported from fa-ship.sh, whose
              # routine has run in production since 2026-10-23; the CHANGELOG has advertised this
              # step since 0.7.0 and the generalization silently dropped it.
-  local upstream="origin/$DEFAULT_BRANCH" in_wt b r extra bk list rel bk_ok n=0 reaped_wt=0
+  local upstream="origin/$DEFAULT_BRANCH" in_wt b r extra bk list rel bk_ok n=0
   # Never the canonical checkout: a ship must not delete the tree every other worktree is measured
   # against. (Shipping $MAIN itself is a caller error; refusing is cheaper than recovering.)
   if [ "$WT" = "$MAIN" ]; then
@@ -1180,7 +1180,6 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
       && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
       && git branch -q -D "$BR" \
       && phase "cleanup: removed worktree $WT and branch $BR"
-    [ -d "$WT" ] || reaped_wt=1
     if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
       git push -q origin --delete "$BR" && phase "cleanup: deleted origin/$BR"
     fi
@@ -1219,17 +1218,10 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
         && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
         && git branch -q -D "$BR" \
         && phase "cleanup: removed worktree $WT (backed up first)"
-      [ -d "$WT" ] || reaped_wt=1
       if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
         git push -q origin --delete "$BR" && phase "cleanup: deleted origin/$BR"
       fi
     fi
-  fi
-  # The reap killed the directory a caller shell may be standing in (measured 3×, latest
-  # 2026-11-28): the removal is silent as to WHOSE cwd died, so say it loudly here — the caller
-  # route `cd <canonical> && rtc-ship.sh <wt>` in a background Bash never trips the door guard.
-  if [ "$reaped_wt" = 1 ]; then
-    echo "⚠ cleanup: $WT no longer exists — if your session's working directory was inside it, cd out first: cd $MAIN" >&2
   fi
   # Every OTHER local branch already on the default branch, except one a worktree still has
   # checked out — a concurrent session may be standing in it.

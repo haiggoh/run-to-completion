@@ -65,8 +65,9 @@ is "a caller outside the worktree ships (exit 0)" "0" "$rc"
 is "  the tag really exists" "v0.2.0" "$(git -C "$D/origin.git" tag -l)"
 is "  the worktree was reaped" "no" "$([ -d "$D/wt" ] && echo yes || echo no)"
 has "  the output names the removed worktree" "$(cat "$D/out")" "$D/wt no longer exists"
-# $MAIN comes from git's common dir, so the remedy prints the REAL path (/private/var/... on macOS)
-has "  with the cd remedy naming the canonical checkout" "$(cat "$D/out")" "cd $(cd "$D/main" && pwd -P)"
+# the post-reap orphan warning (v1.7.8's phase line, kept verbatim after the merge fold) names the
+# orphaned cwd and the remedy
+has "  with the orphan warning and cd remedy" "$(cat "$D/out")" "orphaned; cd elsewhere"
 
 echo "== with --no-reap a caller inside the worktree is NOT refused, and the worktree is kept =="
 D="$TMP/c4"; rehearse "$D"

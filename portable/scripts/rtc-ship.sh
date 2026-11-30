@@ -33,7 +33,8 @@
 #   0     success
 #   1     a gate, the version check, or a later ship step failed
 #   2     usage or config error (unknown flag, bad version argument, invalid rtc-ship.json value),
-#         or the door refused the target: the canonical checkout / not inside a git work tree
+#         or the door refused the target: the canonical checkout / not inside a git work tree /
+#         a shell standing inside the worktree the ship will reap (refuses only when reaping is on)
 #   124   a gate STALLED — no output and no CPU for the stall window (the timeout(1) convention).
 #         It dominates a mixed run (a stall beats an ordinary failure). Callers may branch on 124
 #         (e.g. re-run with RTC_BASELINE=1 for a branch-only vs pre-existing label); any non-zero
@@ -104,6 +105,9 @@ usage() { awk 'NR==1 {next} !/^#/ {exit} {sub(/^# ?/, ""); print}' "$0"; }
 # extra-version-surface resolver) lives here, whether this is a checkout, a worktree or the
 # installed plugin cache.
 RTC_SHIP_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# The caller's working directory, captured BEFORE the door's `cd "$WT"`: the ship reaps $WT, and
+# a shell standing inside it loses its cwd when the reap runs (3rd recurrence 2026-11-28).
+CALLER_PWD=$(pwd -P)
 T0=${SECONDS:-0}
 phase() { printf '[%4ss] %s\n' "$((SECONDS - T0))" "$*"; }
 # A phase whose output goes to /dev/null cannot be judged from the log: "ran quietly" and "died
@@ -1172,9 +1176,10 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
   elif [ -n "$(git -C "$WT" status --porcelain)" ]; then
     echo "⚠ cleanup: kept $WT (the tree is dirty)" >&2
   elif [ -z "$extra" ]; then
-    git worktree remove --force "$WT" && git branch -q -D "$BR" \
-      && phase "cleanup: removed worktree $WT and branch $BR" \
-      && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command"
+    git worktree remove --force "$WT" \
+      && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
+      && git branch -q -D "$BR" \
+      && phase "cleanup: removed worktree $WT and branch $BR"
     if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
       git push -q origin --delete "$BR" && phase "cleanup: deleted origin/$BR"
     fi
@@ -1209,9 +1214,10 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
       # Count COPIED files, not listed lines: the log once reported the listed count after a
       # skipped copy, so "backed up N" could name files the backup never held.
       phase "cleanup: backed up $n file(s) to $bk"
-      git worktree remove --force "$WT" && git branch -q -D "$BR" \
-        && phase "cleanup: removed worktree $WT (backed up first)" \
-        && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command"
+      git worktree remove --force "$WT" \
+        && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
+        && git branch -q -D "$BR" \
+        && phase "cleanup: removed worktree $WT (backed up first)"
       if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
         git push -q origin --delete "$BR" && phase "cleanup: deleted origin/$BR"
       fi
@@ -1383,6 +1389,41 @@ case "$REAP" in
   *) echo "✖ rtc-ship.json: \"reap\": '$REAP' is not a boolean (use true or false) — fix the config" >&2
      exit 2 ;;
 esac
+# --- the caller-cwd guard: the ship reaps $WT, so no shell may stand inside it ---------------------
+# 2026-11-27/28 (recurred 3×, latest 1.7.4): the session cwd stayed in the worktree and died with
+# the reap. The check is $CALLER_PWD PLUS every ancestor process's cwd, because the ship often
+# runs as `cd <canonical> && rtc-ship.sh <wt>` in a BACKGROUND Bash — a backgrounded cd does not
+# move the session shell, whose cwd is then visible only on an ancestor, never in this $PWD.
+# (Without lsof the walk degrades to the $CALLER_PWD check alone — the foreground route still caught.)
+WT_REAL=$(pwd -P)
+pid_cwd() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'; }
+inside_wt() {  # inside_wt <dir> — <dir> equals or lies under the worktree (all real paths)
+  local d=${1%/}
+  [ -n "$d" ] || return 1
+  [ "$d" = "$WT_REAL" ] && return 0
+  case "$d" in "$WT_REAL"/*) return 0 ;; esac
+  return 1
+}
+caller_inside_wt() {  # prints the offending cwd and returns 0 when one lies inside the worktree
+  local pid=$PPID depth=0 d
+  if inside_wt "$CALLER_PWD"; then printf '%s\n' "$CALLER_PWD"; return 0; fi
+  while [ -n "$pid" ] && [ "$depth" -lt 20 ]; do
+    case "$pid" in ''|*[!0-9]*) break ;; esac
+    [ "$pid" -gt 1 ] || break
+    d=$(pid_cwd "$pid")
+    if inside_wt "$d"; then printf '%s\n' "$d"; return 0; fi
+    pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d '[:space:]')
+    depth=$((depth + 1))
+  done
+  return 1
+}
+if [ "$REAP" = 1 ] && [ "$no_reap_seen" = 0 ] && [ "${RTC_SKIP_CLEANUP:-0}" != 1 ]; then
+  if offender=$(caller_inside_wt); then
+    echo "✖ this ship reaps $WT, and a shell is standing inside it: $offender" >&2
+    echo "   cd out first — e.g. cd $MAIN — or pass --no-reap to keep the worktree" >&2
+    exit 2
+  fi
+fi
 # The canonical-checkout rule, validated at the door for the same reason. Absent = no choice made
 # yet: ship around whatever state the checkout is in, and recommend the strict rule. true = refuse
 # unless the checkout is clean on the default branch. false = a deliberate choice, never nagged.
