@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.9] — 2026-11-30
+
+- refuse to ship when a caller shell stands inside the reaped worktree
+
 ## [1.7.8] — 2026-11-30
 
 - feat: post-reap orphan warning naming the reaped worktree
