@@ -91,6 +91,21 @@ grep -qx HOME "$TMP/idv.env" 2>/dev/null && grep -qx PATH "$TMP/idv.env" 2>/dev/
 check $r "osascript runs without the launching session's identity (a cold-started Terminal.app keeps it)"
 r=0; for v in $IDV; do grep -qE "unset ([A-Z_]+ )*${v}[ ;]" "$TMP/idv.osa" 2>/dev/null || r=1; done
 check $r "the window command unsets every identity var first (a poisoned Terminal still starts it clean)"
+# QC 2026-12-01: EXECUTE the captured window command in a shell that already carries the identity
+# (a poisoned Terminal) and assert on what the command itself sees — not on the string.
+( for v in $IDV; do export "$v=planted"; done
+  export FAKE_OSA_ENV=""
+  run idx --command "env | cut -d= -f1 | sort > '$TMP/idx.seen'" --verify false --timeout 2 )
+python3 - "$TMP/idx.osa" > "$TMP/idx.cmd" <<'PYEOF'
+import re, sys
+text = open(sys.argv[1]).read()
+m = re.search(r'do script "((?:[^"\\]|\\.)*)"', text)
+print(re.sub(r'\\(.)', r'\1', m.group(1)) if m else "")
+PYEOF
+( for v in $IDV; do export "$v=planted"; done; TERM=dumb bash -c "$(cat "$TMP/idx.cmd")" >/dev/null 2>&1 )
+r=0; [ -s "$TMP/idx.seen" ] || r=1
+for v in $IDV; do grep -qx "$v" "$TMP/idx.seen" 2>/dev/null && r=1; done
+check $r "run in a poisoned shell, the window command itself starts with none of the identity"
 
 echo "== non-darwin =="
 FAKE_UNAME=Linux run lin --command 'echo hi'
