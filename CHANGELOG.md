@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.7.10] — 2026-12-01
+
+- (release notes go here)
+
+## [1.7.10] — 2026-12-01
+
+- honour `LA_GH_RELEASE_DENIED=1`: free-agents exports it where its blind-trust "Always block Github
+  releases" deny entry is installed — an entry that only matched `gh release create` typed into the
+  Bash tool, never the same command inside this loop. The ship now merges, tags and pushes, then
+  skips the assets, the GitHub release and post-release, and says so (finale + a ⛔ phase line).
+
 ## [1.7.9] — 2026-11-30
 
 - refuse to ship when a caller shell stands inside the reaped worktree

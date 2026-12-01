@@ -100,11 +100,11 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "46123f9eb45b0d943ba53fa9d8e499895716435782f834fb674cd3e747e6039c",
+    ".claude-plugin/plugin.json": "0cacfb6e905fb296ad67cb55d1845521c3db8cee76c47b25a22358b48c538907",
     "hooks/check-tag-visibility.py": "15fcb5fffbcf5563643edfa8b2f41c8f00006e2dd5a8960d3aa909ac1e39b6e3",
     "hooks/hooks.json": "c8934e1793d3f85e66ef7a45ccdc645f551421bd75384c2b33b28e723baf4588",
     "hooks/nudge.sh": "21e7399a8ff4424d78a1d481711a81184f9f7dc1817ce4fba25ee2e01cf08457",
-    "scripts/rtc-ship.sh": "8a8e11c7d994d560d7f0eee1ef22a23db7c2bd352fd41057bbfd27a08aeb9fad",
+    "scripts/rtc-ship.sh": "d94308939cce9a85bce08284fe92ada14bf2859358440004b3444d968f69566d",
     "scripts/rtc_changelog.py": "9f48aa49ae1082c9d2a797d82211ecafc323d1610ea514467f84756d409d32aa",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
     "skills/autopilot/SKILL.md": "0de6b9372e291acdfdba72089ba5d15affba93472e1af574ac5e060bc9d4e94e",
@@ -118,7 +118,7 @@
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "88e5b37bf5c6aadc50273f1282c1450d97f883d0",
+  "source_commit": "e586d7ffd87168c83e57f6ed85f5fb674747eed4",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }

@@ -1748,6 +1748,17 @@ elif [ "${RTC_TAG_VISIBILITY:-1}" = 1 ]; then
   done
 fi
 
+# --- release blocked by the session (free-agents "Always block Github releases in blind-trust mode")
+# The blind-trust deny entry matches `gh release create` typed into the Bash tool, never the same
+# command run in THIS script — so the loop honours the launcher's LA_GH_RELEASE_DENIED=1 itself
+# (user 2026-12-01): merge, tag and push stand; assets, the release and post-release are skipped.
+RELEASE_DENIED=0
+if [ "${LA_GH_RELEASE_DENIED:-0}" = 1 ]; then
+  RELEASE_DENIED=1
+  phase "⛔ release skipped — LA_GH_RELEASE_DENIED=1 (\"Always block Github releases in blind-trust mode\"); ${PREFIX}${V} is tagged and pushed, publish it later with: gh release create ${PREFIX}${V}"
+fi
+if [ "$RELEASE_DENIED" != 1 ]; then  # (closes after the published-asset check below; not re-indented)
+
 # --- assets: built by the repo's own hook, so the tool never hardcodes a filename ----------
 if [ -x "$TOP/.rtc/pre-package.sh" ]; then
   ( cd "$TOP" && run_logged "pre-package" "$SHIP_LOG_DIR/pre-package.log" ./.rtc/pre-package.sh ) \
@@ -1839,6 +1850,8 @@ if [ "${#ASSETS[@]}" -gt 0 ]; then
   fi
 fi
 
+fi  # end of the RELEASE_DENIED != 1 block (assets + release + published-asset check)
+
 installed_version() {  # installed_version <plugin> — the version the INSTALLED cache holds, or ""
   local plugin=$1 base best v
   # Overridable so a test can point at a scratch cache: the real one is tool-owned state, and a
@@ -1920,7 +1933,7 @@ if [ -n "$PLUGIN" ] && [ "${RTC_SKIP_REFRESH:-0}" != 1 ]; then
   fi
   phase "installed $PLUGIN is $V"
 fi
-if [ -x "$TOP/.rtc/post-release.sh" ]; then
+if [ -x "$TOP/.rtc/post-release.sh" ] && [ "$RELEASE_DENIED" != 1 ]; then  # needs the release
   # FAIL, do not warn. post-release is where a repo verifies the refresh it just performed (the
   # installed copy is at $V, the tap formula points at this release). A warning here lets a release
   # whose refresh silently did nothing print "done — v1.2.3 is live", which is the exact failure
@@ -1949,4 +1962,6 @@ if [ -n "$skip_reasons" ]; then
 else
   cleanup || echo "⚠ cleanup failed; the release itself is done" >&2
 fi
-phase "🏃🚢 done — ${PREFIX}${V} is live"
+finale="${PREFIX}${V} is live"
+[ "$RELEASE_DENIED" = 1 ] && finale="${PREFIX}${V} merged, tagged and pushed; GitHub release skipped (LA_GH_RELEASE_DENIED=1)"
+phase "🏃🚢 done — $finale"
