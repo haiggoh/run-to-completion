@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.11] — 2026-12-01
+
+### Fixed — `run-in-terminal` never hands Terminal.app another session's identity
+- A Terminal.app cold-started by a Claude session's `osascript` keeps that environment and
+  gives it to EVERY later window (2026-12-01: windows ran with transcript saving off —
+  "inherited CLAUDE_CODE_CHILD_SESSION marker"). The session-identity set is now unset for the
+  script itself (every `osascript` call), and the window command unsets it again, so a
+  Terminal that is already poisoned still starts the command clean. Route credentials are
+  untouched (`launch-claude-session` inherits them on purpose).
+- Tests: the fake `osascript` records env NAMES; the captured window command is EXECUTED in a
+  poisoned shell and must start with none of the identity (mutations RED, incl. an echoed
+  `unset` that a string check alone passed).
+
 ## [1.7.10] — 2026-12-01
 
 - honour `LA_GH_RELEASE_DENIED=1`: free-agents exports it where its blind-trust "Always block Github
