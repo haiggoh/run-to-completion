@@ -78,6 +78,20 @@ run nl --command 'echo hi' --verify false --timeout 2 --label "$(printf 'two\nli
 r=0; grep -qF '=== Claude opened this window to two lines and tab ===' "$TMP/nl.osa" || r=1
 check $r "control characters in --label become spaces (cannot break the AppleScript literal)"
 
+echo "== a session's identity never reaches Terminal (1.7.11) =="
+# 2026-12-01: a Terminal.app cold-started by a session's osascript kept that session's env and
+# gave it to every later window (transcripts off: "inherited CLAUDE_CODE_CHILD_SESSION marker").
+IDV="CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ID CLAUDE_PID CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_PROJECT_DIR"
+( for v in $IDV; do export "$v=planted"; done
+  export FAKE_OSA_ENV="$TMP/idv.env"
+  run idv --command 'echo hi' --verify false --timeout 2 )
+r=0; [ -s "$TMP/idv.env" ] || r=1
+for v in $IDV; do grep -qx "$v" "$TMP/idv.env" 2>/dev/null && r=1; done
+grep -qx HOME "$TMP/idv.env" 2>/dev/null && grep -qx PATH "$TMP/idv.env" 2>/dev/null || r=1
+check $r "osascript runs without the launching session's identity (a cold-started Terminal.app keeps it)"
+r=0; for v in $IDV; do grep -qE "unset ([A-Z_]+ )*${v}[ ;]" "$TMP/idv.osa" 2>/dev/null || r=1; done
+check $r "the window command unsets every identity var first (a poisoned Terminal still starts it clean)"
+
 echo "== non-darwin =="
 FAKE_UNAME=Linux run lin --command 'echo hi'
 r=0; [ "$(rc lin)" = 2 ] && grep -q 'needs macOS Terminal.app' "$TMP/lin.err" && [ ! -e "$TMP/lin.osa" ] || r=1

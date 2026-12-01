@@ -26,6 +26,14 @@ VERIFY=""
 TIMEOUT=300
 WATCH=""          # set here so an exported WATCH can never leak in
 unset RIT_WINDOW_ID RIT_WINDOW_TTY   # only ever set by this script, once a window exists
+# 1.7.11: another Claude session's identity never reaches Terminal.app. A Terminal this script
+# cold-starts keeps the env of the osascript call and hands it to EVERY later window (2026-12-01:
+# transcripts silently off — "inherited CLAUDE_CODE_CHILD_SESSION marker"), so it is unset here,
+# and the window command unsets it again for a Terminal that is already poisoned. Route
+# credentials are untouched (launch-claude-session inherits them on purpose).
+RIT_SESSION_IDENTITY_VARS="CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ID CLAUDE_PID CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_PROJECT_DIR"
+for _rit_v in $RIT_SESSION_IDENTITY_VARS; do unset "$_rit_v"; done
+export RIT_SESSION_IDENTITY_VARS
 LABEL=""
 
 usage() {
@@ -117,7 +125,10 @@ if label:
 # bare password prompt appearing out of nowhere.
 # shlex.quote: a label with an apostrophe ("this session's") used to close the quote early and
 # abort the whole line with a zsh parse error before the command ran (2026-11-26).
-full = f"clear; echo {shlex.quote(f'=== {banner} ===')}; echo; {command}"
+ids = os.environ.get("RIT_SESSION_IDENTITY_VARS", "").split()
+if not ids:
+    raise SystemExit("run-in-terminal: RIT_SESSION_IDENTITY_VARS is empty — refusing to open an unscrubbed window")
+full = f"unset {' '.join(ids)}; clear; echo {shlex.quote(f'=== {banner} ===')}; echo; {command}"
 
 
 def applescript_quote(value: str) -> str:
