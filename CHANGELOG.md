@@ -2,10 +2,6 @@
 
 ## [1.7.10] — 2026-12-01
 
-- (release notes go here)
-
-## [1.7.10] — 2026-12-01
-
 - honour `LA_GH_RELEASE_DENIED=1`: free-agents exports it where its blind-trust "Always block Github
   releases" deny entry is installed — an entry that only matched `gh release create` typed into the
   Bash tool, never the same command inside this loop. The ship now merges, tags and pushes, then
