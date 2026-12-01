@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.12] — 2026-12-01 — cleanup reports tree-identical but unmerged remote branches (report-only)
+
+### Added
+- After a ship, `rtc-ship.sh`'s cleanup prints a notice for every remote branch whose tree is
+  identical to the shipped default branch's tree but whose commits are not its ancestors — the
+  hand-flattened-duplicate shape (2026-12-01: the get-haiggoh 0.13.6 ship left
+  `feat/shipped-tree-smoke-ci` behind because its merge-shaped commits are no ancestor of main).
+  Report-only: tree-equality is not a disposable criterion (another machine's worktree may sit on
+  the ref), so nothing is deleted; the notice names the manual `git push origin --delete`.
+  Pinned by `tests/test_cleanup_leftover_report.sh` (mutations RED: deleting instead of
+  reporting, and reporting already-merged branches).
+
 ## [1.7.11] — 2026-12-01
 
 ### Fixed — `run-in-terminal` never hands Terminal.app another session's identity

@@ -1247,6 +1247,21 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
     printf '%s\n' "$in_wt" | grep -qx "$r" && continue
     git push -q origin --delete "$r" && phase "cleanup: deleted merged origin/$r"
   done
+  # Report-only sweep for what the merged sweep cannot touch: a remote branch whose TREE is
+  # identical to the shipped upstream but whose commits are not its ancestors — a hand-flattened
+  # duplicate of the shipped branch (2026-12-01: the get-haiggoh 0.13.6 ship left
+  # feat/shipped-tree-smoke-ci behind because its merge-shaped commits are no ancestor of main).
+  # Tree-equality is NOT a disposable criterion — another machine's worktree may sit on the ref —
+  # so this only reports; the operator deletes by hand. Pinned by tests/test_cleanup_leftover_report.sh.
+  local utree
+  utree=$(git rev-parse "$upstream^{tree}" 2>/dev/null) || return 0
+  for r in $(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin); do
+    case "$r" in "$DEFAULT_BRANCH"|HEAD|"$BR") continue ;; esac
+    printf '%s\n' "$in_wt" | grep -qx "$r" && continue
+    git merge-base --is-ancestor "origin/$r" "$upstream" && continue
+    [ "$(git rev-parse "origin/$r^{tree}" 2>/dev/null)" = "$utree" ] || continue
+    phase "⚠ cleanup: origin/$r is tree-identical to $upstream but not merged — left in place (manual delete: git push origin --delete $r)"
+  done
   return 0
 }
 
