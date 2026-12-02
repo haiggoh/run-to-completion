@@ -1,11 +1,12 @@
 # rtc-ship fail-fast + vendored log watcher — Implementation Plan
 
-**Status:** draft
+**Status:** approved
 
 > **Lasting Plans:** when every task below is done, set the Status line to `completed` by running `lasting-plans complete "docs/superpowers/plans/2026-12-03-ship-fail-fast-and-log-watcher.md"` as the closing step.
 
-> **Highest granted boundary: PUSH `feat/ship-fail-fast`.** Merge, tag, release and plugin refresh
-> (Task 4) need the user's separate yes at the T4 gate. Nothing outside the worktree is edited.
+> **Highest granted boundary: the FULL ship loop of T4** (gates → merge → tag → release → refresh →
+> dogfood) — user AskUserQuestion answer 2026-12-03 ~00:16 CET: "Approve; ship full loop"; the T4 gate
+> counts as answered. Nothing outside the worktree is edited.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (native: implement every
 > task in this session, then ONE final whole-branch review). Milestone QC per
