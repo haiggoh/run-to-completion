@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-03 — ship fails fast; the ship skill arms a log watcher
+
 ### Added
 - **Fail-fast gates** (`RTC_FAIL_FAST` / `rtc-ship.json "fail_fast"`, default **ON**): the first
   FINAL gate failure — after any stall retry — cancels the gates still running and ends the run.
