@@ -370,6 +370,11 @@ gate did not start are untouched.
   `<log>.attempt1.stall` — the artefacts dir is kept on recovered green runs so the promised
   diagnosis path exists. A second stall exits 124 as before; a retry that fails normally is rc 1
   with both logs; only the stalled gate is re-run, never the whole set.
+- `RTC_FAIL_FAST` / `fail_fast` in `rtc-ship.json` — fail-fast (env > config > **1** = ON): the
+  first FINAL gate failure (after any stall retry) cancels the gates still running and ends the
+  run — `watch_gate` returns **125** when a watched sibling gate failed first, so a failing
+  pre-flight ends a long suite within ~2 polls. `0` / `false` runs every gate. A set-but-invalid
+  value exits **2** naming the key before any gate launches.
 - The `.stall` report of a pytest gate also carries the per-test timeout dump under a
   `-- per-test timeout dump --` section (the first dump, up to 200 dump lines under the
   one-line section header) — the stack that

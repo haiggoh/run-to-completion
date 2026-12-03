@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Fail-fast gates** (`RTC_FAIL_FAST` / `rtc-ship.json "fail_fast"`, default **ON**): the first
+  FINAL gate failure — after any stall retry — cancels the gates still running and ends the run.
+  `watch_gate` gains an optional sibling-pid argument and returns **125** when that sibling failed
+  first, so a failing pre-flight ends a long suite within ~2 polls; the cancel path `kill_tree`s
+  only the pids `gates()` launched (never a name-based kill). `0` / `false` runs every gate; a
+  set-but-invalid value exits **2** naming the key before any gate launches.
+  Pinned by `tests/test_gate_failfast.sh` (mutations RED: no `kill_tree` → orphan RED,
+  4th arg ignored → RED, default 0 → RED).
+
+### Fixed
+- A FAILED gate whose log carries no `FAIL`/`✖` lines (a quiet `exit 1`) no longer errexit-kills
+  the ship mid-classification (grep's rc 1 under `set -euo pipefail` stopped the run before the
+  cancel/baseline/tail steps); the classification greps are now `|| :`-guarded.
+
 ## [1.7.12] — 2026-12-01 — cleanup reports tree-identical but unmerged remote branches (report-only)
 
 ### Added
