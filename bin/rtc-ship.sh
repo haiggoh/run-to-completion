@@ -293,7 +293,9 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
     fi
     # fail-fast: a sibling that already failed ends this tree NOW, not at the suite's end. The
     # sibling is reaped only once (BG_RC empty = not yet reaped — a second wait would read 127).
-    if [ -n "$bg" ] && [ -z "$BG_RC" ] && ! kill -0 "$bg" 2>/dev/null; then
+    # FF is a global resolved at the door before any fork: with fail-fast OFF the sibling watch
+    # is never armed, so 0/false truly runs every gate (QC3 finding 1, 2026-12-03).
+    if [ "$FF" = 1 ] && [ -n "$bg" ] && [ -z "$BG_RC" ] && ! kill -0 "$bg" 2>/dev/null; then
       BG_RC=0; wait "$bg" 2>/dev/null || BG_RC=$?
       if [ "$BG_RC" != 0 ]; then
         # A foreground that already exited (zombie or reaped) keeps its true rc — only a
@@ -304,7 +306,10 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
           ""|Z*) rc=0; wait "$pid" 2>/dev/null || rc=$?; return "$rc" ;;
         esac
         kill_tree "$pid"
-        wait "$pid" 2>/dev/null
+        wait "$pid" 2>/dev/null; rc=$?
+        # A gate that reaps 0 despite the kill attempt genuinely passed — report its true rc
+        # instead of 125 (QC3 finding 2, 2026-12-03: the ps window could otherwise mislabel a pass).
+        if [ "$rc" -eq 0 ]; then return 0; fi
         return 125
       fi
     fi

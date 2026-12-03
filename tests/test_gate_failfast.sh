@@ -26,7 +26,7 @@ TMP=$(mktemp -d)
 stall_rig_init "$TMP"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 unset RTC_STALL_SECONDS RTC_STALL_POLL RTC_STALL_KILL_GRACE RTC_BASELINE RTC_FAIL_FAST
-export STALL_RIG_GUARD_SECONDS=${STALL_RIG_GUARD_SECONDS:-60}
+export STALL_RIG_GUARD_SECONDS=${STALL_RIG_GUARD_SECONDS:-90}
 CANCEL="✖ fail-fast: cancelled"
 
 preflight() {  # preflight <dir> <body> — write an executable .rtc/pre-flight.sh and commit it
@@ -80,11 +80,11 @@ preflight "$TMP/a" 'echo $$ > "$GATES_LOG/pf.pid"; exec sleep 300'
 timed_gate "$TMP/a" RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
 out=$(cat "$TMP/a/log/out")
 if [ "$RIG_RC" != 0 ]; then ok "the run fails (rc $RIG_RC)"; else bad "the run fails" "rc != 0" "$RIG_RC"; fi
-if [ "$ELAPSED" -lt 30 ]; then ok "it ends fast (${ELAPSED}s < 30s)"; else bad "it ends fast" "< 30s" "${ELAPSED}s"; fi
-# 30 s, not 20: the bound times the WHOLE stall_gate run (version gate + door included), and on a
-# loaded shared box that overhead alone measured 17-29 s (load 3.4-3.9, 2026-12-03; same lesson as
-# test_gate_supervision.sh 1.4.2). Without fail-fast the run hangs to the 60 s guard, so 30 s still
-# goes RED on the old code.
+if [ "$ELAPSED" -lt 60 ]; then ok "it ends fast (${ELAPSED}s < 60s)"; else bad "it ends fast" "< 60s" "${ELAPSED}s"; fi
+# 60 s, not 20/30: the bound times the WHOLE stall_gate run (version gate + door included); under
+# the ship's own 12-way parallel gate that overhead alone measured 17-40 s (2026-12-03; the same
+# load flaked test_gate_supervision.sh's 30 s bound — its 1.4.2 lesson). Without fail-fast the run
+# hangs to the 90 s rig guard, so 60 s still goes RED on the old code and on every mutation.
 has "the cancel line names both gates" "$out" "$CANCEL pre-flight gates after tests (config) failed"
 gone "the pre-flight process is gone" "$TMP/a/log/pf.pid"
 
@@ -94,11 +94,11 @@ preflight "$TMP/b" 'exit 3'
 timed_gate "$TMP/b" RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
 out=$(cat "$TMP/b/log/out")
 if [ "$RIG_RC" != 0 ]; then ok "the run fails (rc $RIG_RC)"; else bad "the run fails" "rc != 0" "$RIG_RC"; fi
-if [ "$ELAPSED" -lt 30 ]; then ok "it ends fast (${ELAPSED}s < 30s)"; else bad "it ends fast" "< 30s" "${ELAPSED}s"; fi
-# 30 s, not 20: the bound times the WHOLE stall_gate run (version gate + door included), and on a
-# loaded shared box that overhead alone measured 17-29 s (load 3.4-3.9, 2026-12-03; same lesson as
-# test_gate_supervision.sh 1.4.2). Without fail-fast the run hangs to the 60 s guard, so 30 s still
-# goes RED on the old code.
+if [ "$ELAPSED" -lt 60 ]; then ok "it ends fast (${ELAPSED}s < 60s)"; else bad "it ends fast" "< 60s" "${ELAPSED}s"; fi
+# 60 s, not 20/30: the bound times the WHOLE stall_gate run (version gate + door included); under
+# the ship's own 12-way parallel gate that overhead alone measured 17-40 s (2026-12-03; the same
+# load flaked test_gate_supervision.sh's 30 s bound — its 1.4.2 lesson). Without fail-fast the run
+# hangs to the 90 s rig guard, so 60 s still goes RED on the old code and on every mutation.
 has "the cancel line names the suite" "$out" "$CANCEL tests (config) after pre-flight gates failed"
 has "the pre-flight failure is reported" "$out" "✖ pre-flight gates FAILED"
 gone "the suite process is gone" "$TMP/b/log/t.pid"
@@ -173,15 +173,31 @@ has "the cancel line names the failed gate" "$out" "$CANCEL pre-flight gates aft
 gone "the pre-flight process is gone" "$TMP/i/log/pf.pid"
 
 echo "== finished_gate_not_mislabeled: a gate that already passed is never called cancelled (QC 2) =="
-# the suite finishes at t=1s, the pre-flight fails at t=3s: while the suite was watched the sibling
-# was still alive, so no cancel line may name it (the same-poll zombie race is closed by the ps
-# state check in watch_gate — that window cannot be driven deterministically from here)
-mkrepo "$TMP/j" '{"tag_prefix":"v","test_cmd":"sleep 1; exit 0"}'
-preflight "$TMP/j" 'sleep 3; exit 3'
+# the suite exits instantly, the pre-flight fails at t>=10s wall: while the suite was watched the
+# sibling was always still alive, so no cancel line may name it. (Equal short sleeps flaked under
+# the ship's 12-way parallel load — the foreground could still be alive at the sibling's death,
+# which is a CORRECT cancel; the same-poll zombie race is closed by the ps state check in
+# watch_gate and cannot be driven deterministically from here.)
+mkrepo "$TMP/j" '{"tag_prefix":"v","test_cmd":"exit 0"}'
+preflight "$TMP/j" 'sleep 10; exit 3'
 timed_gate "$TMP/j" RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
 out=$(cat "$TMP/j/log/out")
 if [ "$RIG_RC" != 0 ]; then ok "the run fails on the pre-flight (rc $RIG_RC)"; else bad "the run fails on the pre-flight" "rc != 0" "$RIG_RC"; fi
 has "the pre-flight failure is reported" "$out" "✖ pre-flight gates FAILED"
 lacks "the passed suite is NOT called cancelled" "$out" "cancelled tests (config) after pre-flight gates failed"
+
+echo "== optout_preflight_fail_runs_suite_to_end: RTC_FAIL_FAST=0 never cancels a running suite (QC3-1) =="
+# long suite + instantly-failing pre-flight + fail-fast OFF: the suite must run to completion.
+# With the sibling armed regardless of FF the suite is kill_treed at the first poll (~2s) and
+# never prints "pass" — this case went RED against that bug.
+mkrepo "$TMP/k" '{"tag_prefix":"v","test_cmd":"echo $$ > \"$GATES_LOG/t.pid\"; sleep 20; exit 0"}'
+preflight "$TMP/k" 'exit 3'
+timed_gate "$TMP/k" RTC_FAIL_FAST=0 RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
+out=$(cat "$TMP/k/log/out")
+if [ "$RIG_RC" != 0 ]; then ok "the run still fails on the pre-flight (rc $RIG_RC)"; else bad "the run still fails on the pre-flight" "rc != 0" "$RIG_RC"; fi
+has "the suite ran to completion (not cancelled)" "$out" "tests (config): pass"
+has "the pre-flight failure is reported" "$out" "✖ pre-flight gates FAILED"
+lacks "no cancel line with fail-fast OFF" "$out" "$CANCEL"
+if [ "$ELAPSED" -ge 15 ]; then ok "the suite was not killed early (${ELAPSED}s >= 15s)"; else bad "the suite was not killed early" ">= 15s" "${ELAPSED}s"; fi
 
 rig_summary

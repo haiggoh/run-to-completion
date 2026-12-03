@@ -46,6 +46,13 @@
   step-4 clauses (cd-first, `EXIT:$?`, `--deadline 90m`, `git ls-remote` confirmation,
   TaskStop-only-if-running, do-not-retry-blindy, relaunch-both) inside the step-4 block and
   scans shipped files for `~/ClaudeWorkspace` / plugin-cache paths.
+- Final review (out-of-family dispatch, 2026-12-03) fixed two more fail-fast edges: with
+  fail-fast OFF the sibling watch in `watch_gate` is never armed (a failing pre-flight no
+  longer cancels a running suite under `RTC_FAIL_FAST=0` — previously silent), and a gate that
+  reaps 0 after the cancel attempt keeps its true rc instead of being reported 125. Pinned by
+  `optout_preflight_fail_runs_suite_to_end`. The fail-fast suite's whole-run elapsed bound is
+  60 s against a 90 s rig guard: under the ship's 12-way parallel gate the version-gate overhead
+  alone measured up to ~40 s (the same load flaked `test_gate_supervision.sh`'s 30 s bound).
 
 ## [1.7.12] — 2026-12-01 — cleanup reports tree-identical but unmerged remote branches (report-only)
 
