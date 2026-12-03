@@ -21,6 +21,12 @@
 - A FAILED gate whose log carries no `FAIL`/`✖` lines (a quiet `exit 1`) no longer errexit-kills
   the ship mid-classification (grep's rc 1 under `set -euo pipefail` stopped the run before the
   cancel/baseline/tail steps); the classification greps are now `|| :`-guarded.
+- QC review (out-of-family dispatch, 2026-12-03) fixed two fail-fast edges: the pytest
+  `no tests ran` branch now sets `failed_label`/`failed_log` (the cancel line no longer prints
+  `after  failed` and the baseline diagnoses the real gate), and `watch_gate` reaps an
+  already-exited foreground (ps zombie check) before honoring a sibling's failure, so a passed
+  gate is never reported cancelled. Pinned by `no_tests_ran_names_the_failed_gate` and
+  `finished_gate_not_mislabeled` in `tests/test_gate_failfast.sh`.
 
 ## [1.7.12] — 2026-12-01 — cleanup reports tree-identical but unmerged remote branches (report-only)
 

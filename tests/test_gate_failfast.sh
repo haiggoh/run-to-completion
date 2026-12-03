@@ -65,6 +65,15 @@ mkbaserepo() {  # mkbaserepo <dir> — a scratch repo with a bare origin: origin
       && git add -A && git -c user.email=t@t -c user.name=t commit -qm topic )
 }
 
+stub_pytest() {  # stub_pytest <dir> <body> — the default pytest gate runs $HOME/.local/bin/pytest
+                # under the scratch HOME (same shape as tests/test_gate_supervision.sh)
+  cat > "$1/home/.local/bin/pytest" <<STUB
+#!/usr/bin/env bash
+$2
+STUB
+  chmod +x "$1/home/.local/bin/pytest"
+}
+
 echo "== config_fail_cancels_preflight: a failing suite cancels the running pre-flight =="
 mkrepo "$TMP/a" '{"tag_prefix":"v","test_cmd":"exit 1"}'
 preflight "$TMP/a" 'echo $$ > "$GATES_LOG/pf.pid"; exec sleep 300'
@@ -152,5 +161,27 @@ is "the gate still fails (baseline is diagnosis only)" "1" "$RIG_RC"
 has "the cancel line is printed" "$out" "$CANCEL pre-flight gates after tests (config) failed"
 has "the baseline diagnosis still runs" "$out" "branch-only:"
 gone "the pre-flight process is gone" "$TMP/h/w/log/pf.pid"
+
+echo "== no_tests_ran_names_the_failed_gate: the cancel line and baseline get a real label (QC 1) =="
+mkrepo "$TMP/i" '{"tag_prefix":"v"}'
+stub_pytest "$TMP/i" 'echo "no tests ran in 0.01s"'
+preflight "$TMP/i" 'echo $$ > "$GATES_LOG/pf.pid"; exec sleep 300'
+timed_gate "$TMP/i" RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
+out=$(cat "$TMP/i/log/out")
+if [ "$RIG_RC" != 0 ]; then ok "the run fails (rc $RIG_RC)"; else bad "the run fails" "rc != 0" "$RIG_RC"; fi
+has "the cancel line names the failed gate" "$out" "$CANCEL pre-flight gates after pytest main failed"
+gone "the pre-flight process is gone" "$TMP/i/log/pf.pid"
+
+echo "== finished_gate_not_mislabeled: a gate that already passed is never called cancelled (QC 2) =="
+# the suite finishes at t=1s, the pre-flight fails at t=3s: while the suite was watched the sibling
+# was still alive, so no cancel line may name it (the same-poll zombie race is closed by the ps
+# state check in watch_gate — that window cannot be driven deterministically from here)
+mkrepo "$TMP/j" '{"tag_prefix":"v","test_cmd":"sleep 1; exit 0"}'
+preflight "$TMP/j" 'sleep 3; exit 3'
+timed_gate "$TMP/j" RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
+out=$(cat "$TMP/j/log/out")
+if [ "$RIG_RC" != 0 ]; then ok "the run fails on the pre-flight (rc $RIG_RC)"; else bad "the run fails on the pre-flight" "rc != 0" "$RIG_RC"; fi
+has "the pre-flight failure is reported" "$out" "✖ pre-flight gates FAILED"
+lacks "the passed suite is NOT called cancelled" "$out" "cancelled tests (config) after pre-flight gates failed"
 
 rig_summary

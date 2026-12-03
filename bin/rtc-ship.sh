@@ -284,19 +284,29 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
   poll=${RTC_STALL_POLL:-15}
   case "$poll" in ''|*[!0-9]*|0) poll=15 ;; esac
   while :; do
+    # A gate that already exited is reaped FIRST, with its true rc — a sibling's failure must
+    # never mislabel a gate that already finished (QC 2026-12-03: with the bg check ahead of the
+    # reap, a passed gate could be reported 125/cancelled when both exited in one poll window).
+    if ! kill -0 "$pid" 2>/dev/null; then
+      rc=0; wait "$pid" || rc=$?
+      return "$rc"
+    fi
     # fail-fast: a sibling that already failed ends this tree NOW, not at the suite's end. The
     # sibling is reaped only once (BG_RC empty = not yet reaped — a second wait would read 127).
     if [ -n "$bg" ] && [ -z "$BG_RC" ] && ! kill -0 "$bg" 2>/dev/null; then
       BG_RC=0; wait "$bg" 2>/dev/null || BG_RC=$?
       if [ "$BG_RC" != 0 ]; then
+        # A foreground that already exited (zombie or reaped) keeps its true rc — only a
+        # still-running foreground is cancelled. kill -0 cannot see "exited but not yet
+        # reaped", so ask ps for the state (QC 2026-12-03, second pass).
+        st=$(ps -o stat= -p "$pid" 2>/dev/null || :)
+        case "$st" in
+          ""|Z*) rc=0; wait "$pid" 2>/dev/null || rc=$?; return "$rc" ;;
+        esac
         kill_tree "$pid"
         wait "$pid" 2>/dev/null
         return 125
       fi
-    fi
-    if ! kill -0 "$pid" 2>/dev/null; then
-      rc=0; wait "$pid" || rc=$?
-      return "$rc"
     fi
     size=$(wc -c <"$log" 2>/dev/null || printf 0)
     size=${size//[!0-9]/}; [ -n "$size" ] || size=0
@@ -1080,7 +1090,11 @@ gates() {
       phase "✖ pytest ${names[$i]} FAILED: $(grep -E 'passed|failed|error' "$d/${names[$i]}" | tail -1)"
       grep -E '^(FAILED|ERROR) ' "$d/${names[$i]}" | head -10 >&2 || :   # same errexit guard as the config branch
     elif grep -q "no tests ran" "$d/${names[$i]}"; then
-      rc=1; phase "✖ pytest ${names[$i]} collected NO tests — declare a test_cmd in rtc-ship.json"
+      # fail-fast needs the label here too: the cancel line and the baseline read failed_label /
+      # failed_log, and this branch is a failure (QC 2026-12-03: an empty label printed
+      # "after  failed" and the baseline diagnosed an empty log).
+      rc=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
+      phase "✖ pytest ${names[$i]} collected NO tests — declare a test_cmd in rtc-ship.json"
     else
       phase "pytest ${names[$i]}: $(grep -E 'passed|failed' "$d/${names[$i]}" | tail -1)"
     fi
