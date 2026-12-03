@@ -34,10 +34,25 @@ has "the watcher launches in the same response as the ship" "$sk" "same response
 has "a detected ✖ has a TaskStop rule" "$sk" "TaskStop"
 has "the ship log gets an EXIT: line for the watcher to match" "$sk" 'EXIT:$?'
 
+# clause-level pins inside step 4 only (a phrase anywhere else in the file proves nothing)
+step4=$(sed -n '/^4\. \*\*Run it/,/^5\. /p' "$SK")
+has "step 4 keeps the cd-first as its own foreground call" "$step4" "own foreground call"
+has "step 4 appends EXIT:$? to the fresh log" "$step4" 'EXIT:$?'
+has "step 4 watcher line pins the 90m deadline" "$step4" "--deadline 90m"
+has "step 4 confirms nothing was published via git ls-remote" "$step4" "git ls-remote"
+has "step 4 TaskStops the ship only if it is still running" "$step4" 'TaskStop` the ship only if it is still running'
+has "step 4 keeps the do-not-retry-blindy rule" "$step4" "do not retry blindly"
+has "step 4 relaunches ship AND watcher together" "$step4" "relaunch ship AND watcher"
+
 echo "== the portable copy rewrites the watcher path to scripts/ =="
 psk=$(cat "$PSK" 2>/dev/null || :)
 has "portable skill references scripts/watch-until" "$psk" 'scripts/watch-until'
 lacks "portable skill has no bin/watch-until left" "$psk" 'bin/watch-until'
+
+echo "== no machine-specific paths in shipped files =="
+# CHANGELOG.md is excluded on purpose: historical entries document old defaults.
+hits=$(grep -r -l -e 'ClaudeWorkspace' -e 'plugins/cache' "$ROOT/skills" "$ROOT/portable/skills" "$ROOT/scripts/vendor-watch-until.sh" "$ROOT/bin/watch-until.provenance" "$ROOT/README.md" 2>/dev/null)
+if [ -z "$hits" ]; then ok "no ~/ClaudeWorkspace or plugin-cache path in shipped files"; else bad "no machine-specific paths in shipped files" "none" "$hits"; fi
 
 printf '\npassed %d, failed %d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

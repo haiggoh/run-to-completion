@@ -35,6 +35,15 @@
   already-exited foreground (ps zombie check) before honoring a sibling's failure, so a passed
   gate is never reported cancelled. Pinned by `no_tests_ran_names_the_failed_gate` and
   `finished_gate_not_mislabeled` in `tests/test_gate_failfast.sh`.
+- QC review #2 (out-of-family dispatch, 2026-12-03): the vendored-watcher suite now pins the
+  upstream sha as a literal — a coordinated file+provenance edit goes RED, not just a local
+  edit — and drives `scripts/vendor-watch-until.sh` itself (clean-checkout vendoring with
+  provenance commit+sha, dirty-source refusal rc 2 leaving the copy untouched, and the
+  --help / unknown-flag / no-args / non-git argument contracts); the vendor script refuses a
+  non-git directory with rc 2 instead of crashing on `rev-parse`. The ship-skill suite pins the
+  step-4 clauses (cd-first, `EXIT:$?`, `--deadline 90m`, `git ls-remote` confirmation,
+  TaskStop-only-if-running, do-not-retry-blindy, relaunch-both) inside the step-4 block and
+  scans shipped files for `~/ClaudeWorkspace` / plugin-cache paths.
 
 ## [1.7.12] — 2026-12-01 — cleanup reports tree-identical but unmerged remote branches (report-only)
 

@@ -15,9 +15,11 @@ case "${1:-}" in
 esac
 SRC_DIR=$1
 [ -d "$SRC_DIR" ] || { echo "✖ not a directory: $SRC_DIR" >&2; exit 2; }
+git -C "$SRC_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+  || { echo "✖ not a git checkout: $SRC_DIR" >&2; exit 2; }
 SRC="$SRC_DIR/bin/watch-until"
 [ -f "$SRC" ] || { echo "✖ no bin/watch-until in $SRC_DIR" >&2; exit 2; }
-if [ -n "$(git -C "$SRC_DIR" status --porcelain -- bin/watch-until 2>/dev/null)" ]; then
+if [ -n "$(git -C "$SRC_DIR" status --porcelain -- bin/watch-until)" ]; then
   echo "✖ $SRC is dirty in $SRC_DIR — commit or revert there first" >&2
   exit 2
 fi
