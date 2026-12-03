@@ -1,6 +1,8 @@
 # Changelog
 
-## [1.7.13] — 2026-12-03 — a branch that already contains main ships without a rebase
+## [Unreleased]
+
+## [1.8.1] — 2026-12-03 — a branch that already contains main ships without a rebase
 
 ### Fixed
 - `rtc-ship.sh` rebased every branch onto `origin/<default>` before its gates, even one that
@@ -10,9 +12,61 @@
   `CONFLICT … tests/test_render_screen.py`). Now, after the fetch, a branch that contains
   `origin/<default>` skips the rebase and the log says
   `already contains origin/<default> — no rebase`; a branch behind it rebases as before, and the
-  fast-forward merge after the gates is unchanged. New `tests/test_ship_rebase_contained.sh`:
-  merged-in conflict, behind-and-linear, plainly ahead, and main moved from another clone (the
-  containment check must run after the fetch); it failed on 1.7.12 and passes now.
+  fast-forward merge after the gates is unchanged. New `tests/test_ship_rebase_contained.sh`
+  (rehearsal rig, cases A–E: merged-in conflict, behind-and-linear, plainly ahead, main moved
+  from a second clone): it failed on 1.7.12 and passes now; six mutations all RED.
+
+## [1.8.0] — 2026-12-03 — ship fails fast; the ship skill arms a log watcher
+
+### Added
+- **Fail-fast gates** (`RTC_FAIL_FAST` / `rtc-ship.json "fail_fast"`, default **ON**): the first
+  FINAL gate failure — after any stall retry — cancels the gates still running and ends the run.
+  `watch_gate` gains an optional sibling-pid argument and returns **125** when that sibling failed
+  first, so a failing pre-flight ends a long suite within ~2 polls; the cancel path `kill_tree`s
+  only the pids `gates()` launched (never a name-based kill). `0` / `false` runs every gate; a
+  set-but-invalid value exits **2** naming the key before any gate launches.
+  Pinned by `tests/test_gate_failfast.sh` (mutations RED: no `kill_tree` → orphan RED,
+  4th arg ignored → RED, default 0 → RED).
+- **Vendored `bin/watch-until`** — byte-identical copy of free-agents' transient watcher, pinned by
+  `bin/watch-until.provenance` (source URL + commit + sha256). `scripts/vendor-watch-until.sh`
+  re-vendors from a free-agents checkout (passed as an argument, never hardcoded) and refuses a
+  dirty source. The portable package carries it as `scripts/watch-until`. Pinned by
+  `tests/test_watch_until_vendored.sh` (mutation RED: a 1-byte local edit breaks the sha test).
+- **The ship skill arms a log watcher with every background ship**: step 4 launches
+  `rtc-ship.sh … > "$L" 2>&1; echo "EXIT:$?" >> "$L"` with `run_in_background` (a FRESH log per
+  run) and, in the same response, the vendored `${CLAUDE_PLUGIN_ROOT}/bin/watch-until
+  --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m`; a detected `✖` is reported, `TaskStop`s the
+  ship only if still running (fail-fast normally already exited it), confirms nothing was
+  published via `git ls-remote`, then ship and watcher are relaunched together. The `cd` to the
+  canonical checkout is its own foreground call before the launch. Pinned by
+  `tests/test_ship_skill_watcher.sh` (mutation RED: watcher line dropped).
+
+### Fixed
+- A FAILED gate whose log carries no `FAIL`/`✖` lines (a quiet `exit 1`) no longer errexit-kills
+  the ship mid-classification (grep's rc 1 under `set -euo pipefail` stopped the run before the
+  cancel/baseline/tail steps); the classification greps are now `|| :`-guarded.
+- QC review (out-of-family dispatch, 2026-12-03) fixed two fail-fast edges: the pytest
+  `no tests ran` branch now sets `failed_label`/`failed_log` (the cancel line no longer prints
+  `after  failed` and the baseline diagnoses the real gate), and `watch_gate` reaps an
+  already-exited foreground (ps zombie check) before honoring a sibling's failure, so a passed
+  gate is never reported cancelled. Pinned by `no_tests_ran_names_the_failed_gate` and
+  `finished_gate_not_mislabeled` in `tests/test_gate_failfast.sh`.
+- QC review #2 (out-of-family dispatch, 2026-12-03): the vendored-watcher suite now pins the
+  upstream sha as a literal — a coordinated file+provenance edit goes RED, not just a local
+  edit — and drives `scripts/vendor-watch-until.sh` itself (clean-checkout vendoring with
+  provenance commit+sha, dirty-source refusal rc 2 leaving the copy untouched, and the
+  --help / unknown-flag / no-args / non-git argument contracts); the vendor script refuses a
+  non-git directory with rc 2 instead of crashing on `rev-parse`. The ship-skill suite pins the
+  step-4 clauses (cd-first, `EXIT:$?`, `--deadline 90m`, `git ls-remote` confirmation,
+  TaskStop-only-if-running, do-not-retry-blindy, relaunch-both) inside the step-4 block and
+  scans shipped files for `~/ClaudeWorkspace` / plugin-cache paths.
+- Final review (out-of-family dispatch, 2026-12-03) fixed two more fail-fast edges: with
+  fail-fast OFF the sibling watch in `watch_gate` is never armed (a failing pre-flight no
+  longer cancels a running suite under `RTC_FAIL_FAST=0` — previously silent), and a gate that
+  reaps 0 after the cancel attempt keeps its true rc instead of being reported 125. Pinned by
+  `optout_preflight_fail_runs_suite_to_end`. The fail-fast suite's whole-run elapsed bound is
+  60 s against a 90 s rig guard: under the ship's 12-way parallel gate the version-gate overhead
+  alone measured up to ~40 s (the same load flaked `test_gate_supervision.sh`'s 30 s bound).
 
 ## [1.7.12] — 2026-12-01 — cleanup reports tree-identical but unmerged remote branches (report-only)
 

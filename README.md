@@ -195,6 +195,17 @@ rtc-ship.sh --versions-only <worktree>                  the version gate alone (
 rtc-ship.sh --which-config                              the config this repo uses
 ```
 
+Run a long ship in the background and watch its log in the same response — the vendored
+`bin/watch-until` fires on the first `✖` failure line or the final `EXIT:` line, so a failing
+gate is reported as soon as it fails, not after every remaining gate (fail-fast usually ends
+the run at the first failure anyway):
+
+```bash
+# both launched with run_in_background, in the same response; $L is a FRESH log per run
+bash bin/rtc-ship.sh <worktree> <version> "<title>" > "$L" 2>&1; echo "EXIT:$?" >> "$L"
+${CLAUDE_PLUGIN_ROOT}/bin/watch-until --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m
+```
+
 The loop runs nine phases in a fixed order: **door check** (the `<version>` you typed is the one
 the manifest carries, and the CHANGELOG has an entry for it) → **rebase** on
 `origin/<default-branch>` (a conflict is aborted and stops the ship) → **gates** (the repo's suite
@@ -315,6 +326,10 @@ shell. Run the ship from the canonical checkout (`cd <repo>`, then invoke it) or
 worktree and the `cd` remedy (since 1.7.8), so the background route — which never trips the
 door — still tells the caller whose cwd died.
 
+The ship skill arms exactly this watcher with every background ship: the vendored
+`bin/watch-until` (`bin/watch-until.provenance` pins the free-agents source commit + sha256;
+`scripts/watch-until` in the portable package).
+
 Nothing is lost to a judgment call. What may be reaped without a backup is decided in
 `cleanup_extra()`, and its rules match those of a separate manual `worktree remove` guard —
 deliberately **duplicated rather than shared**, because this is the *automatic* path: an
@@ -370,6 +385,11 @@ gate did not start are untouched.
   `<log>.attempt1.stall` — the artefacts dir is kept on recovered green runs so the promised
   diagnosis path exists. A second stall exits 124 as before; a retry that fails normally is rc 1
   with both logs; only the stalled gate is re-run, never the whole set.
+- `RTC_FAIL_FAST` / `fail_fast` in `rtc-ship.json` — fail-fast (env > config > **1** = ON): the
+  first FINAL gate failure (after any stall retry) cancels the gates still running and ends the
+  run — `watch_gate` returns **125** when a watched sibling gate failed first, so a failing
+  pre-flight ends a long suite within ~2 polls. `0` / `false` runs every gate. A set-but-invalid
+  value exits **2** naming the key before any gate launches.
 - The `.stall` report of a pytest gate also carries the per-test timeout dump under a
   `-- per-test timeout dump --` section (the first dump, up to 200 dump lines under the
   one-line section header) — the stack that

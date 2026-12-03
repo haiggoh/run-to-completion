@@ -75,6 +75,11 @@
 #                       default). A SET but invalid value exits 2 naming the key, before any gate
 #                       launches. A stall that passes on retry is reported loudly (⚠ recovered
 #                       line + <log>.attempt1 / <log>.attempt1.stall kept).
+#   RTC_FAIL_FAST       fail-fast policy: the first FINAL gate failure (after any stall retry)
+#                       cancels the gates still running and ends the run (default 1 = ON;
+#                       rtc-ship.json "fail_fast" sits between this env var and the default;
+#                       0/false runs every gate). A SET but invalid value exits 2 naming the
+#                       key, before any gate launches.
 #   RTC_BASELINE=1      after a failed gate, re-run that gate on origin/<default> in a throwaway
 #                       worktree and label its failed lines branch-only vs pre-existing
 #                       (diagnosis only — the gate still fails)
@@ -109,6 +114,9 @@ RTC_SHIP_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # a shell standing inside it loses its cwd when the reap runs (3rd recurrence 2026-11-28).
 CALLER_PWD=$(pwd -P)
 T0=${SECONDS:-0}
+BG_RC=""   # set by watch_gate once a watched sibling gate (<bg-pid>) has been reaped; gates() reads it
+FF=1       # the fail-fast policy (fail_fast()); gates() resolves it at the door before any fork
+PF_PID=""  # the running pre-flight's pid — the only pid fail-fast may cancel
 phase() { printf '[%4ss] %s\n' "$((SECONDS - T0))" "$*"; }
 # A phase whose output goes to /dev/null cannot be judged from the log: "ran quietly" and "died
 # silently, having done nothing" print the same nothing. fa-ship.sh learned this on 2026-10-26 on its
@@ -158,6 +166,20 @@ stall_retries() {  # how often a STALLED gate is re-run: RTC_STALL_RETRIES > rtc
     ''|*[!0-9]*) echo "✖ $src must be a non-negative integer, got '$v'" >&2; return 1 ;;
   esac
   printf '%s\n' "$v"
+}
+
+fail_fast() {  # the fail-fast policy: RTC_FAIL_FAST > rtc-ship.json "fail_fast" > 1 (ON).
+               # Prints 1 or 0 (cfg bools arrive as 1/0). A SET but invalid value is a config
+               # error: return 1, and gates() turns that into exit 2 at the door, before any
+               # gate launches (same rule as stall_seconds / stall_retries).
+  local v src
+  if [ -n "${RTC_FAIL_FAST:-}" ]; then v=$RTC_FAIL_FAST; src="RTC_FAIL_FAST"
+  else v=$(cfg_get "fail_fast" "1"); src='rtc-ship.json "fail_fast"'; fi
+  case "$v" in
+    1|true)  printf '1\n' ;;
+    0|false) printf '0\n' ;;
+    *) echo "✖ $src must be 1/0 (env) or true/false (json), got '$v'" >&2; return 1 ;;
+  esac
 }
 
 timeout_vs_stall_warn() {  # timeout_vs_stall_warn <label> <text> — if <text> carries a per-test
@@ -250,19 +272,46 @@ stall_dump_block() {  # stall_dump_block <log> — the per-test timeout dump (py
   ' "$1" 2>/dev/null || :
 }
 
-watch_gate() {  # watch_gate <label> <log> <pid> — wait for the gate command; return its exit
-                # status, or 124 after a stall, having written <log>.stall and killed the tree.
-                # Stall = BOTH the log size and the tree CPU unchanged across consecutive samples
-                # spanning >= stall_seconds; samples every ${RTC_STALL_POLL:-15} s.
-  local label=$1 log=$2 pid=$3
+watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gate command; return its
+                # exit status, or 124 after a stall (having written <log>.stall and killed the
+                # tree), or 125 when <bg-pid>, a sibling gate watched for fail-fast, has exited
+                # non-zero first: this tree is kill_treed and the sibling's rc is left in BG_RC
+                # for gates() to classify. Stall = BOTH the log size and the tree CPU unchanged
+                # across consecutive samples spanning >= stall_seconds; samples every ${RTC_STALL_POLL:-15} s.
+  local label=$1 log=$2 pid=$3 bg=${4:-}
   local stall poll size cpu last_size=-1 last_cpu=-1 stall_start now rc
   stall=$(stall_seconds) || return 1
   poll=${RTC_STALL_POLL:-15}
   case "$poll" in ''|*[!0-9]*|0) poll=15 ;; esac
   while :; do
+    # A gate that already exited is reaped FIRST, with its true rc — a sibling's failure must
+    # never mislabel a gate that already finished (QC 2026-12-03: with the bg check ahead of the
+    # reap, a passed gate could be reported 125/cancelled when both exited in one poll window).
     if ! kill -0 "$pid" 2>/dev/null; then
       rc=0; wait "$pid" || rc=$?
       return "$rc"
+    fi
+    # fail-fast: a sibling that already failed ends this tree NOW, not at the suite's end. The
+    # sibling is reaped only once (BG_RC empty = not yet reaped — a second wait would read 127).
+    # FF is a global resolved at the door before any fork: with fail-fast OFF the sibling watch
+    # is never armed, so 0/false truly runs every gate (QC3 finding 1, 2026-12-03).
+    if [ "$FF" = 1 ] && [ -n "$bg" ] && [ -z "$BG_RC" ] && ! kill -0 "$bg" 2>/dev/null; then
+      BG_RC=0; wait "$bg" 2>/dev/null || BG_RC=$?
+      if [ "$BG_RC" != 0 ]; then
+        # A foreground that already exited (zombie or reaped) keeps its true rc — only a
+        # still-running foreground is cancelled. kill -0 cannot see "exited but not yet
+        # reaped", so ask ps for the state (QC 2026-12-03, second pass).
+        st=$(ps -o stat= -p "$pid" 2>/dev/null || :)
+        case "$st" in
+          ""|Z*) rc=0; wait "$pid" 2>/dev/null || rc=$?; return "$rc" ;;
+        esac
+        kill_tree "$pid"
+        wait "$pid" 2>/dev/null; rc=$?
+        # A gate that reaps 0 despite the kill attempt genuinely passed — report its true rc
+        # instead of 125 (QC3 finding 2, 2026-12-03: the ps window could otherwise mislabel a pass).
+        if [ "$rc" -eq 0 ]; then return 0; fi
+        return 125
+      fi
     fi
     size=$(wc -c <"$log" 2>/dev/null || printf 0)
     size=${size//[!0-9]/}; [ -n "$size" ] || size=0
@@ -288,15 +337,16 @@ watch_gate() {  # watch_gate <label> <log> <pid> — wait for the gate command; 
   done
 }
 
-rerun_gate() {  # rerun_gate <label> <log> <cmd> — keep the first attempt's artefacts
+rerun_gate() {  # rerun_gate <label> <log> <cmd> [<bg-pid>] — keep the first attempt's artefacts
                # (<log>→<log>.attempt1, <log>.stall→<log>.attempt1.stall), relaunch the gate,
-               # return watch_gate's rc for the retry.
-  local label=$1 log=$2 cmd=$3 pid wrc
+               # return watch_gate's rc for the retry. <bg-pid> is forwarded so a sibling's
+               # failure still ends the retry.
+  local label=$1 log=$2 cmd=$3 bg=${4:-} pid wrc
   if [ -f "$log" ]; then mv "$log" "$log.attempt1"; fi
   if [ -f "$log.stall" ]; then mv "$log.stall" "$log.attempt1.stall"; fi
   bash -c "$cmd" </dev/null >"$log" 2>&1 &
   pid=$!
-  wrc=0; watch_gate "$label" "$log" "$pid" || wrc=$?
+  wrc=0; watch_gate "$label" "$log" "$pid" "$bg" || wrc=$?
   return "$wrc"
 }
 
@@ -306,13 +356,14 @@ watch_maybe_retry() {  # watch_maybe_retry <label> <log> <cmd> <pid> <retries> �
                        # other = ordinary failure) and GATE_RECOVERED=1 when the retry passed.
                        # <retries> is resolved by the CALLER before any fork: a config error must
                        # never leave a launched gate unsupervised (validator minor M3). Always
-                       # returns 0: classification is the caller's.
-  local label=$1 log=$2 cmd=$3 pid=$4 retries=$5 wrc
+                       # returns 0: classification is the caller's. Optional <bg-pid> (6th arg)
+                       # is forwarded to watch_gate for fail-fast.
+  local label=$1 log=$2 cmd=$3 pid=$4 retries=$5 bg=${6:-} wrc
   GATE_RECOVERED=0
-  wrc=0; watch_gate "$label" "$log" "$pid" || wrc=$?
+  wrc=0; watch_gate "$label" "$log" "$pid" "$bg" || wrc=$?
   if [ "$wrc" = 124 ] && [ "$retries" -gt 0 ]; then
     phase "⚠ $label STALLED — retrying once (first attempt kept as ${log}.attempt1 / ${log}.attempt1.stall)"
-    wrc=0; rerun_gate "$label" "$log" "$cmd" || wrc=$?
+    wrc=0; rerun_gate "$label" "$log" "$cmd" "$bg" || wrc=$?
     if [ "$wrc" = 0 ]; then
       GATE_RECOVERED=1
       phase "⚠ $label STALLED once — passed on retry (diagnosis kept in ${log}.attempt1.stall)"
@@ -322,13 +373,29 @@ watch_maybe_retry() {  # watch_maybe_retry <label> <log> <cmd> <pid> <retries> �
   return 0
 }
 
-gate_once() {  # gate_once <label> <log> <cmd> — launch <cmd> and watch it with the stall retry.
-               # Resolves stall_retries BEFORE the fork: an invalid value returns 2 with NO gate
-               # launched (M3), instead of leaving a running gate unsupervised.
-  local label=$1 log=$2 cmd=$3 retries
+gate_once() {  # gate_once <label> <log> <cmd> [<bg-pid>] — launch <cmd> and watch it with the
+               # stall retry. <bg-pid> (the running pre-flight) is forwarded so its failure can
+               # end this gate early (watch_gate rc 125). Resolves stall_retries BEFORE the fork:
+               # an invalid value returns 2 with NO gate launched (M3), instead of leaving a
+               # running gate unsupervised.
+  local label=$1 log=$2 cmd=$3 bg=${4:-} retries
   retries=$(stall_retries) || return 2
   bash -c "$cmd" </dev/null >"$log" 2>&1 &
-  watch_maybe_retry "$label" "$log" "$cmd" "$!" "$retries"
+  watch_maybe_retry "$label" "$log" "$cmd" "$!" "$retries" "$bg"
+}
+
+ff_cancel_pf() {  # ff_cancel_pf <failed-label> — fail-fast ON and a gate finally failed: cancel the
+                  # still-running pre-flight. kill_tree only the pid gates() launched (never a
+                  # name-based kill), reap it, print the phase line, clear PF_PID so the pre-flight
+                  # classification block is skipped — the cancel line already says what happened.
+  local failed=$1
+  [ "$FF" = 1 ] || return 0
+  [ -n "$PF_PID" ] || return 0
+  kill -0 "$PF_PID" 2>/dev/null || return 0
+  kill_tree "$PF_PID"
+  wait "$PF_PID" 2>/dev/null || :   # the killed tree's 143/137 must not errexit before the phase line
+  phase "✖ fail-fast: cancelled pre-flight gates after $failed failed (RTC_FAIL_FAST=0 runs every gate)"
+  PF_PID=""
 }
 
 _gate_fail_keys() {  # _gate_fail_keys <log> — the test keys of FAILED/ERROR (pytest) and "  FAIL " lines
@@ -918,7 +985,7 @@ worktree_tree() {  # the tree id of what the suites will actually read: the WORK
 }
 
 gates() {
-  local tree stamp d rc=0 pids=() names=() out
+  local tree stamp d rc=0 pids=() names=() out ff
   local stall_seen=0 wrc failed_label="" failed_log="" stalls_recovered=""
   tree=$(worktree_tree) || { echo "✖ could not hash the working tree for the test stamp" >&2; return 1; }
   stamp="$(git rev-parse --git-common-dir)/rtc-tested/$tree"
@@ -934,6 +1001,11 @@ gates() {
   # The retry count is resolved at the same door: a SET but invalid value is a CONFIG error —
   # return 2 (exit 2 at every caller) before any gate launches, never a silent default.
   stall_retries >/dev/null || return 2
+  # The fail-fast policy is resolved at the same door: a SET but invalid value is a CONFIG
+  # error — return 2 (exit 2 at every caller) before any gate launches, never a silent default.
+  ff=$(fail_fast) || return 2
+  FF=$ff
+  BG_RC=""
   # Worker count: env, then rtc-ship.json's test_workers, then 12. The config key was documented
   # and never read (2026-10-27) — a SET but invalid value now aborts rather than falling through.
   local workers src
@@ -946,11 +1018,11 @@ gates() {
   # Pre-flight runs ALONGSIDE the main suite, not before it: its suites are the ones the main
   # collection skips (a second venv's), so the two are disjoint, and serially every ship waited
   # ~2 minutes for it. Its output goes to a log and is shown when it fails.
-  local pf_pid=""
+  PF_PID=""
   if [ -x .rtc/pre-flight.sh ]; then
     timeout_vs_stall_warn "pre-flight gates" "$(cat .rtc/pre-flight.sh)"
     ./.rtc/pre-flight.sh </dev/null >"$d/pre-flight" 2>&1 &
-    pf_pid=$!
+    PF_PID=$!
   fi
   # How this repo's tests run is the REPO'S business, not the tool's assumption. A pytest suite is
   # the default, but a repo of shell suites would otherwise collect nothing and exit 5 — so the
@@ -968,19 +1040,28 @@ gates() {
       return 2
     fi
     timeout_vs_stall_warn "tests (config)" "$test_cmd"
-    gate_once "tests (config)" "$d/main" "$test_cmd" || return 2
+    gate_once "tests (config)" "$d/main" "$test_cmd" "$PF_PID" || return 2
     wrc=$GATE_RC
     if [ "$GATE_RECOVERED" = 1 ]; then
       stalls_recovered="$stalls_recovered tests (config)"
       phase "tests (config): pass (after one recovered stall)"
+    elif [ "$wrc" = 125 ]; then
+      # Ended by a sibling's failure (fail-fast): this gate was cancelled, not failed on its own.
+      rc=1; failed_label="tests (config)"; failed_log="$d/main"
+      if [ "$FF" = 1 ]; then
+        phase "✖ fail-fast: cancelled tests (config) after pre-flight gates failed (RTC_FAIL_FAST=0 runs every gate)"
+      fi
     elif [ "$wrc" = 0 ]; then phase "tests (config): pass"
     elif [ "$wrc" = 124 ]; then
       rc=1; stall_seen=1; failed_label="tests (config)"; failed_log="$d/main"
       phase "✖ tests (config) STALLED — diagnosis in $d/main.stall"
     else
       rc=1; failed_label="tests (config)"; failed_log="$d/main"
-      phase "✖ tests (config) FAILED"; grep -E "FAIL|✖" "$d/main" | head -10 >&2
+      phase "✖ tests (config) FAILED"; grep -E "FAIL|✖" "$d/main" | head -10 >&2 || :   # a quiet log has no FAIL lines; grep's 1 must not errexit before the cancel/tail
     fi
+    # fail-fast: a FINAL failure (not 125, where the sibling already ended this gate) cancels the
+    # still-running pre-flight; the pytest loop below skips its remaining gates the same way.
+    if [ "$rc" != 0 ] && [ "$wrc" != 125 ]; then ff_cancel_pf "$failed_label"; fi
   else
     # pytest where it is installed: the pipx location first (where this machine's lives), then PATH,
     # then the active interpreter's module. Never a single hardcoded path (2026-10-25 review).
@@ -996,28 +1077,40 @@ gates() {
     # watch_gate waits FIRST, so the log is complete before it is classified; a stall is named
     # here and resolved to rc 124 at gates()' exit, an ordinary failure classifies as before.
     # gate_once adds the single automatic retry of a STALLED gate (stall_retries).
-    gate_once "pytest ${names[$i]}" "$d/${names[$i]}" "$pcmd" || return 2
+    gate_once "pytest ${names[$i]}" "$d/${names[$i]}" "$pcmd" "$PF_PID" || return 2
     wrc=$GATE_RC
     if [ "$GATE_RECOVERED" = 1 ]; then
       stalls_recovered="$stalls_recovered pytest ${names[$i]}"
       phase "pytest ${names[$i]}: pass (after one recovered stall)"
+    elif [ "$wrc" = 125 ]; then
+      rc=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
+      if [ "$FF" = 1 ]; then
+        phase "✖ fail-fast: cancelled pytest ${names[$i]} after pre-flight gates failed (RTC_FAIL_FAST=0 runs every gate)"
+      fi
     elif [ "$wrc" = 124 ]; then
       rc=1; stall_seen=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
       phase "✖ pytest ${names[$i]} STALLED — diagnosis in $d/${names[$i]}.stall"
     elif [ "$wrc" != 0 ]; then
       rc=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
       phase "✖ pytest ${names[$i]} FAILED: $(grep -E 'passed|failed|error' "$d/${names[$i]}" | tail -1)"
-      grep -E '^(FAILED|ERROR) ' "$d/${names[$i]}" | head -10 >&2
+      grep -E '^(FAILED|ERROR) ' "$d/${names[$i]}" | head -10 >&2 || :   # same errexit guard as the config branch
     elif grep -q "no tests ran" "$d/${names[$i]}"; then
-      rc=1; phase "✖ pytest ${names[$i]} collected NO tests — declare a test_cmd in rtc-ship.json"
+      # fail-fast needs the label here too: the cancel line and the baseline read failed_label /
+      # failed_log, and this branch is a failure (QC 2026-12-03: an empty label printed
+      # "after  failed" and the baseline diagnosed an empty log).
+      rc=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
+      phase "✖ pytest ${names[$i]} collected NO tests — declare a test_cmd in rtc-ship.json"
     else
       phase "pytest ${names[$i]}: $(grep -E 'passed|failed' "$d/${names[$i]}" | tail -1)"
     fi
+    if [ "$rc" != 0 ] && [ "$wrc" != 125 ]; then ff_cancel_pf "$failed_label"; fi
+    if [ "$FF" = 1 ] && [ "$rc" != 0 ]; then break; fi   # fail-fast: skip the remaining gates
   done
-  if [ -n "$pf_pid" ]; then
+  if [ -n "$PF_PID" ]; then
     local retries
     retries=$(stall_retries) || return 2
-    watch_maybe_retry "pre-flight gates" "$d/pre-flight" "./.rtc/pre-flight.sh" "$pf_pid" "$retries"
+    if [ -n "$BG_RC" ]; then GATE_RC=$BG_RC; GATE_RECOVERED=0   # watch_gate already reaped it (125 path)
+    else watch_maybe_retry "pre-flight gates" "$d/pre-flight" "./.rtc/pre-flight.sh" "$PF_PID" "$retries"; fi
     wrc=$GATE_RC
     if [ "$GATE_RECOVERED" = 1 ]; then
       stalls_recovered="$stalls_recovered pre-flight gates"
