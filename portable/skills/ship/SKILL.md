@@ -33,12 +33,21 @@ the verdicts. It does not re-implement any loop step.
    Other options: "through the merge only" and "gates only (`--test-only`)". A ship that
    stops short of the default branch is not yet obtainable by installers — say so when
    the user picks a shorter depth.
-4. **Run it.** From the target repo's root:
-   `bash "$CLAUDE_PLUGIN_ROOT/scripts/rtc-ship.sh" <worktree-dir> <version> "<title>"` (append `--no-reap` only if
-   the user asks to keep the worktree). Stream the phase output to the user as it goes.
-   On a non-zero exit, report the failing phase and the tail the script already printed,
-   and STOP — do not retry blindly; say what has to be fixed first (a red gate, a dirty
-   canonical checkout, a version-surface split).
+4. **Run it.** `cd` to the canonical checkout FIRST, as its own foreground call — the reap
+   refuses a shell standing inside the worktree it deletes. Then launch the ship in the
+   background to a FRESH log per run, and in the same response launch the vendored watcher on
+   that log, so the first failure line wakes you immediately instead of at the end of a doomed
+   gate retry:
+   `bash "$CLAUDE_PLUGIN_ROOT/scripts/rtc-ship.sh" <worktree-dir> <version> "<title>" > "$L" 2>&1; echo "EXIT:$?" >> "$L"`
+   (append `--no-reap` only if the user asks to keep the worktree) — both launches with
+   `run_in_background`, and the watcher:
+   `${CLAUDE_PLUGIN_ROOT}/scripts/watch-until --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m`
+   On the watcher's DETECTED with a `✖`: read the FAILED/`✖` lines in "$L", report them,
+   `TaskStop` the ship only if it is still running (with fail-fast it normally already
+   exited), confirm nothing was published (`git ls-remote` the default branch and the tag),
+   fix, then relaunch ship AND watcher the same way. On a non-zero EXIT, report the failing
+   phase and the tail the script already printed, and STOP — do not retry blindly; say what
+   has to be fixed first (a red gate, a dirty canonical checkout, a version-surface split).
 5. **Inspection modes first, when asked:** `--which-config` (what the repo resolves
    today), `--versions-only` / `--check-versions` (the gate alone, writes nothing),
    `--bump-versions <dir> <version>` (rewrite only the declared surfaces). Offer these as

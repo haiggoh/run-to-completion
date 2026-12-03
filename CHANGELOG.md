@@ -16,6 +16,14 @@
   re-vendors from a free-agents checkout (passed as an argument, never hardcoded) and refuses a
   dirty source. The portable package carries it as `scripts/watch-until`. Pinned by
   `tests/test_watch_until_vendored.sh` (mutation RED: a 1-byte local edit breaks the sha test).
+- **The ship skill arms a log watcher with every background ship**: step 4 launches
+  `rtc-ship.sh … > "$L" 2>&1; echo "EXIT:$?" >> "$L"` with `run_in_background` (a FRESH log per
+  run) and, in the same response, the vendored `${CLAUDE_PLUGIN_ROOT}/bin/watch-until
+  --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m`; a detected `✖` is reported, `TaskStop`s the
+  ship only if still running (fail-fast normally already exited it), confirms nothing was
+  published via `git ls-remote`, then ship and watcher are relaunched together. The `cd` to the
+  canonical checkout is its own foreground call before the launch. Pinned by
+  `tests/test_ship_skill_watcher.sh` (mutation RED: watcher line dropped).
 
 ### Fixed
 - A FAILED gate whose log carries no `FAIL`/`✖` lines (a quiet `exit 1`) no longer errexit-kills
