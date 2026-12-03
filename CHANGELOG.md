@@ -11,6 +11,11 @@
   set-but-invalid value exits **2** naming the key before any gate launches.
   Pinned by `tests/test_gate_failfast.sh` (mutations RED: no `kill_tree` → orphan RED,
   4th arg ignored → RED, default 0 → RED).
+- **Vendored `bin/watch-until`** — byte-identical copy of free-agents' transient watcher, pinned by
+  `bin/watch-until.provenance` (source URL + commit + sha256). `scripts/vendor-watch-until.sh`
+  re-vendors from a free-agents checkout (passed as an argument, never hardcoded) and refuses a
+  dirty source. The portable package carries it as `scripts/watch-until`. Pinned by
+  `tests/test_watch_until_vendored.sh` (mutation RED: a 1-byte local edit breaks the sha test).
 
 ### Fixed
 - A FAILED gate whose log carries no `FAIL`/`✖` lines (a quiet `exit 1`) no longer errexit-kills
