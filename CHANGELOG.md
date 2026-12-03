@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.13] — 2026-12-03 — a branch that already contains main ships without a rebase
+
+### Fixed
+- `rtc-ship.sh` rebased every branch onto `origin/<default>` before its gates, even one that
+  already contained it. A branch that took main in by a **merge** (the rule for a pushed branch)
+  was flattened: the merge was dropped, every commit replayed, and a conflict the merge had
+  already resolved came back, so the ship refused (2026-12-03, motion-pipeline 0.8.16:
+  `CONFLICT … tests/test_render_screen.py`). Now, after the fetch, a branch that contains
+  `origin/<default>` skips the rebase and the log says
+  `already contains origin/<default> — no rebase`; a branch behind it rebases as before, and the
+  fast-forward merge after the gates is unchanged. New `tests/test_ship_rebase_contained.sh`:
+  merged-in conflict, behind-and-linear, plainly ahead, and main moved from another clone (the
+  containment check must run after the fetch); it failed on 1.7.12 and passes now.
+
 ## [1.7.12] — 2026-12-01 — cleanup reports tree-identical but unmerged remote branches (report-only)
 
 ### Added

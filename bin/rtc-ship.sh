@@ -1495,7 +1495,14 @@ fi
 # is aborted (never left half-rebased) and stops the ship before anything is tested or published.
 mkdir -p "$SHIP_LOG_DIR"
 git fetch -q origin
-if ! git rebase -q "origin/$DEFAULT_BRANCH" >"$SHIP_LOG_DIR/rebase.log" 2>&1; then
+# 1.7.13: a branch that already CONTAINS the default branch (it took main in by a MERGE, the rule
+# for a pushed branch) needs no rebase, and a rebase would flatten it: the merge is dropped, every
+# commit replays, and a conflict the merge already resolved comes back (motion-pipeline 0.8.16).
+# The merge step below only needs ancestry, which this branch already has.
+if git merge-base --is-ancestor "origin/$DEFAULT_BRANCH" HEAD; then
+  msg="already contains origin/$DEFAULT_BRANCH — no rebase (a merge-based catch-up stays intact)"
+  echo "$msg" >"$SHIP_LOG_DIR/rebase.log"; phase "$msg"
+elif ! git rebase -q "origin/$DEFAULT_BRANCH" >"$SHIP_LOG_DIR/rebase.log" 2>&1; then
   git rebase --abort >/dev/null 2>&1 || true
   echo "✖ rebase onto origin/$DEFAULT_BRANCH failed — resolve it in $WT, then re-run:" >&2
   sed 's/^/      /' "$SHIP_LOG_DIR/rebase.log" | tail -n 15 >&2
