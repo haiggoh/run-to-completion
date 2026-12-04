@@ -1,6 +1,6 @@
 # rtc-ship fail-fast + vendored log watcher — Implementation Plan
 
-**Status:** approved
+**Status:** completed
 
 > **Lasting Plans:** when every task below is done, set the Status line to `completed` by running `lasting-plans complete "docs/superpowers/plans/2026-12-03-ship-fail-fast-and-log-watcher.md"` as the closing step.
 
