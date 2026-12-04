@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.8.2] — 2026-12-04 — --bump-versions takes the title as the heading subtitle, never the previous entry's
+
+### Fixed
+- `rtc-ship.sh --bump-versions <wt> <ver> "<title>"` copied the PREVIOUS entry's whole heading,
+  subtitle included, and dropped the title into a bullet — cost-tracker 0.25.1 and free-agents
+  0.68.1 both got the prior release's subtitle (and audit-loose-ends 0.13.14 a stale plan path).
+  The inherited structure (level, brackets, date) is kept, everything after the date is cut, and
+  the title argument becomes the only subtitle; without a title the heading carries none. The body
+  keeps the placeholder the release door refuses to publish, so real notes are still required.
+  New test: `tests/test_c2_bump_subtitle.sh` (red on 1.8.1, green here).
+- `portable/` was left at 1.8.0 by the 1.8.1 ship; regenerated.
+
+### Docs
+- The fail-fast + log watcher plan (`docs/superpowers/plans/2026-12-03-…`) is marked `completed`
+  — its work shipped as 1.8.0 / 1.8.1, but the closing step never ran.
+
 ## [1.8.1] — 2026-12-03 — a branch that already contains main ships without a rebase
 
 ### Fixed
