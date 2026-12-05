@@ -142,9 +142,11 @@ run_logged() {  # run_logged <label> <log> <cmd...>
 # The gate stall watchdog. A gate producing NEITHER output NOR CPU time for stall_seconds is
 # stuck, not slow: watch_gate ends it as a named STALLED failure with a <log>.stall diagnosis
 # (process tree as comm — never argv, which can carry secrets — plus the log tail) and kills only
-# that tree. CPU time is counted in CENTISECONDS, not seconds: a healthy gate at ~0.05% CPU gains
-# under 1 s per 600 s window, and whole seconds would read that as a stall.
+# that tree. CPU time is counted in CENTISECONDS, and only a gain of >= STALL_MIN_CPU_PCT of one
+# core between samples is progress (1.8.3): a hung test's idle event loop trickles ~2% forever.
 # ----------------------------------------------------------------------------------------------
+
+STALL_MIN_CPU_PCT=10   # watch_gate: tree CPU below this % of one core is not progress
 
 stall_seconds() {  # the stall window in seconds: RTC_STALL_SECONDS > rtc-ship.json "stall_seconds" > 600
   local v src
@@ -277,10 +279,11 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
                 # exit status, or 124 after a stall (having written <log>.stall and killed the
                 # tree), or 125 when <bg-pid>, a sibling gate watched for fail-fast, has exited
                 # non-zero first: this tree is kill_treed and the sibling's rc is left in BG_RC
-                # for gates() to classify. Stall = BOTH the log size and the tree CPU unchanged
-                # across consecutive samples spanning >= stall_seconds; samples every ${RTC_STALL_POLL:-15} s.
+                # for gates() to classify. Stall = the log size unchanged AND the tree CPU gaining
+                # < STALL_MIN_CPU_PCT of a core, across samples spanning >= stall_seconds;
+                # samples every ${RTC_STALL_POLL:-15} s.
   local label=$1 log=$2 pid=$3 bg=${4:-}
-  local stall poll size cpu last_size=-1 last_cpu=-1 stall_start now rc
+  local stall poll size cpu last_size=-1 last_cpu=-1 stall_start now rc dt last_now=''
   stall=$(stall_seconds) || return 1
   poll=${RTC_STALL_POLL:-15}
   case "$poll" in ''|*[!0-9]*|0) poll=15 ;; esac
@@ -318,7 +321,13 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
     size=${size//[!0-9]/}; [ -n "$size" ] || size=0
     cpu=$(tree_cpu "$pid")
     now=$SECONDS
-    if [ "$size" != "$last_size" ] || [ "$cpu" != "$last_cpu" ]; then
+    dt=$((now - ${last_now:-$now})); [ "$dt" -ge 1 ] || dt=1
+    # CPU counts as progress only at >= STALL_MIN_CPU_PCT of one core since the last sample
+    # (1% = 1 cs/s): a hung test's idle event loop trickles ~2% (mp 0.8.15: 2 h 52 min unseen),
+    # real work runs 50-100%. shortcut: fixed floor; make it configurable if a repo's quiet gate
+    # legitimately runs below it.
+    if [ "$size" != "$last_size" ] || [ "$last_cpu" -lt 0 ] \
+       || [ $((cpu - last_cpu)) -ge $((dt * STALL_MIN_CPU_PCT)) ]; then
       stall_start=$now                                   # progress: restart the quiet window
     elif [ $((now - stall_start)) -ge "$stall" ]; then
       {
@@ -333,7 +342,7 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
       kill_tree "$pid"
       return 124
     fi
-    last_size=$size; last_cpu=$cpu
+    last_size=$size; last_cpu=$cpu; last_now=$now
     sleep "$poll"
   done
 }
