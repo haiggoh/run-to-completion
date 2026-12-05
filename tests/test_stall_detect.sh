@@ -79,6 +79,15 @@ stall_gate "$TMP/tr" RTC_STALL_SECONDS=3 RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
 is "a CPU-trickling silent gate ends as the stall code 124" "124" "$RIG_RC"
 has "and is named STALLED" "$(cat "$TMP/tr/log/out")" "STALLED"
 
+echo "== the CPU floor scales with the poll interval (production polls every 15 s) =="
+# QC 2026-12-05 (Gemini 3.8 Flash): with POLL=1 a FIXED 10 cs floor (dt dropped) also passes the
+# case above, yet at 15 s polls a 2% trickle gains 30 cs > 10 and never stalls. Here: POLL=4 and a
+# ~5% trickle (1 ms of work every 20 ms) gain ~20 cs per sample — over a fixed 10, under 4 x 10.
+mkrepo "$TMP/td" \
+  '{"tag_prefix":"v","test_cmd":"exec python3 -c '\''import time\nt=time.time()\nwhile time.time()-t<25: time.sleep(0.02); sum(range(100000))'\''"}'
+stall_gate "$TMP/td" RTC_STALL_SECONDS=8 RTC_STALL_POLL=4 RTC_STALL_KILL_GRACE=1
+is "a trickling gate polled every 4 s still ends as 124" "124" "$RIG_RC"
+
 echo "== tree_cpu parses ps time into centiseconds =="
 STUBBIN="$TMP/bin"; mkdir -p "$STUBBIN"
 cat > "$STUBBIN/ps" <<'STUB'

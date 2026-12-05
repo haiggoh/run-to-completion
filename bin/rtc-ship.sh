@@ -321,7 +321,7 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
     size=${size//[!0-9]/}; [ -n "$size" ] || size=0
     cpu=$(tree_cpu "$pid")
     now=$SECONDS
-    dt=$((now - ${last_now:-now})); [ "$dt" -ge 1 ] || dt=1
+    dt=$((now - ${last_now:-$now})); [ "$dt" -ge 1 ] || dt=1
     # CPU counts as progress only at >= STALL_MIN_CPU_PCT of one core since the last sample
     # (1% = 1 cs/s): a hung test's idle event loop trickles ~2% (mp 0.8.15: 2 h 52 min unseen),
     # real work runs 50-100%. shortcut: fixed floor; make it configurable if a repo's quiet gate
