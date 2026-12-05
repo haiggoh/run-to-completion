@@ -69,6 +69,16 @@ else bad "the stall produced a diagnosis" "file exists" "missing"; fi
 lacks "the .stall diagnosis carries no secret argv" \
       "$(cat "$diag" 2>/dev/null)" "SECRET_TOKEN_x"
 
+echo "== a silent gate trickling CPU (an idle event loop) is still a stall =="
+# motion-pipeline 0.8.15 (2026-12-03): a hung Textual test's event loop kept ~2% of a core busy
+# (measured 1.83% for an animated widget), every sample saw the CPU move, and the watchdog never
+# fired for 2 h 52 min. Here: ~2-5% (0.5-1 ms of work every 20 ms), nothing printed.
+mkrepo "$TMP/tr" \
+  '{"tag_prefix":"v","test_cmd":"exec python3 -c '\''import time\nt=time.time()\nwhile time.time()-t<20: time.sleep(0.02); sum(range(50000))'\''"}'
+stall_gate "$TMP/tr" RTC_STALL_SECONDS=3 RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
+is "a CPU-trickling silent gate ends as the stall code 124" "124" "$RIG_RC"
+has "and is named STALLED" "$(cat "$TMP/tr/log/out")" "STALLED"
+
 echo "== tree_cpu parses ps time into centiseconds =="
 STUBBIN="$TMP/bin"; mkdir -p "$STUBBIN"
 cat > "$STUBBIN/ps" <<'STUB'
