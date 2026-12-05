@@ -59,6 +59,24 @@ D="$TMP/b5"; rehearse "$D"; mv "$D/origin.git" "$D/origin.gone"
 is "bump with an unreachable origin exits non-zero" "1" "$([ $? -ne 0 ] && echo 1 || echo 0)"
 has "  and says it could not list the tags" "$(cat "$D/bump.out")" "could not list the tags origin has published"
 
+echo "== B6: an EMPTY tag_prefix still sees v-prefixed tags as the same versions =="
+# red if: names are compared literally, so "0.3.0" never matches a published "v0.3.0"
+D="$TMP/b6"; rehearse "$D"; publish "$D" v0.3.0
+python3 - "$D/wt/rtc-ship.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p)); c["tag_prefix"] = ""; json.dump(c, open(p, "w"), indent=2)
+PY
+"$ROOT/bin/rtc-ship.sh" --bump-versions "$D/wt" 0.3.0 "dup under empty prefix" >"$D/bump.out" 2>&1
+is "bump to 0.3.0 with v0.3.0 published (empty prefix) exits non-zero" "1" "$([ $? -ne 0 ] && echo 1 || echo 0)"
+has "  and names the published tag" "$(cat "$D/bump.out")" "already published on origin as v0.3.0"
+
+echo "== B7: a leading-zero spelling of a published version is the same version =="
+# red if: the duplicate check matches tag NAMES instead of version values
+D="$TMP/b7"; rehearse "$D"; publish "$D" v0.3.0
+"$ROOT/bin/rtc-ship.sh" --bump-versions "$D/wt" 0.03.0 "zero-padded dup" >"$D/bump.out" 2>&1
+is "bump to 0.03.0 with v0.3.0 published exits non-zero" "1" "$([ $? -ne 0 ] && echo 1 || echo 0)"
+has "  and names the published tag" "$(cat "$D/bump.out")" "already published on origin as v0.3.0"
+
 echo "== S1: the ship refuses at the door when the tag was published after the bump =="
 # red if: the door does not call the published-tag check
 D="$TMP/s1"; rehearse "$D"; publish "$D" v0.2.0

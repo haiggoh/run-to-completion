@@ -1004,11 +1004,17 @@ published_tag_check() {  # published_tag_check <repo> <prefix> <version> — 0 i
 import re, sys
 pfx, v = sys.argv[1], sys.argv[2]
 names = [l.split("refs/tags/", 1)[1] for l in sys.stdin.read().splitlines() if "refs/tags/" in l]
-if pfx + v in names:
-    print("✖ %s%s is already published on origin — another ship owns it; bump to the next version" % (pfx, v), file=sys.stderr)
+def semver(s):
+    return tuple(map(int, s.split("."))) if re.fullmatch(r"\d+\.\d+\.\d+", s) else None
+def version_of(name):  # compared by VALUE: an empty prefix still sees "v1.2.3", "0.03.0" == "0.3.0"
+    if pfx:
+        return semver(name[len(pfx):]) if name.startswith(pfx) else None
+    return semver(name[1:] if name.startswith("v") else name)
+pub = [(version_of(n), n) for n in names if version_of(n)]
+dup = [n for n in names if n == pfx + v] + [n for t, n in pub if t == semver(v)]
+if dup:
+    print("✖ %s%s is already published on origin as %s — another ship owns it; bump to the next version" % (pfx, v, dup[0]), file=sys.stderr)
     sys.exit(1)
-semver = lambda s: tuple(map(int, s.split("."))) if re.fullmatch(r"\d+\.\d+\.\d+", s) else None
-pub = [(semver(n[len(pfx):]), n) for n in names if n.startswith(pfx) and semver(n[len(pfx):])]
 if pub and semver(v) and semver(v) < max(pub)[0]:
     print("✖ %s%s is lower than the newest published tag %s — bump above it" % (pfx, v, max(pub)[1]), file=sys.stderr)
     sys.exit(1)
