@@ -28,6 +28,8 @@ Do this once before triage:
 
    Contrast this with an *attended* run-to-completion, where the user is present: there, prefer surfacing and clearing gates as early as you can, because an answer is cheap and immediately unblocks work. Same plugin, opposite instinct, decided by whether anyone is there to answer.
 
+4. **Premortem the run.** Assume the user returns and the run **certainly failed** — harm, a false success, work silently skipped — and write why in 3–7 lines. Each cause becomes one line: **DON'T** <action> → **INSTEAD** <what to do> → **DETECT** <test or receipt that fails> → **AT** <item, tier, or "every ship">. Add one false-success line: what would look finished while the goal is unmet. A line without INSTEAD or DETECT is not done. Record the list where the run's goal lives.
+
 ## The checklist
 
 Create one tracked todo per phase, in order:
