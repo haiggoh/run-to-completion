@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [1.8.6] — 2026-12-05 — the version is checked against the tags origin has published, at the bump, the door and the tag
+
+### Fixed
+- **A version another session already published, or one below the newest, is refused before it
+  costs anything.** Tags are a shared namespace across concurrent sessions, and nothing compared
+  the version with what origin had published: a version LOWER than the newest one shipped as a
+  confusing older tag, and a duplicate died only after every gate, with an opaque
+  `fatal: tag … already exists` — or, published after the ship's fetch, the non-atomic push could
+  land the default branch and then reject the tag (merged, never tagged). Seen: free-agents v0.64.3
+  picked two minutes before v0.65.0 was published (2026-11-28); rtc v1.8.3 published by another
+  session between a fetch and a bump (2026-12-05).
+- The check asks ORIGIN (`git ls-remote --tags`), never the local tag list, at every point that
+  commits to a version: `--bump-versions` before any surface is written, the ship door before any
+  gate, and again right before `git tag`, since another session can publish while the gates run.
+  Versions are compared by value (an empty `tag_prefix` still sees `v1.2.3`; `0.03.0` is `0.3.0`).
+  No origin remote = no shared namespace = no check; an origin that cannot be listed fails closed.
+- New test: `tests/test_ship_tag_preflight.sh` (26 cases, 13 red on 1.8.5; seven mutants each turn
+  their own case red). Out-of-family review: Gemini 3.8 Flash — two findings fixed, two rejected
+  with reasons in the commit (`6076bfd`).
+
 ## [1.8.5] — 2026-12-05 — credential-free ANTHROPIC_* labels no longer count as a route
 
 ### Fixed
