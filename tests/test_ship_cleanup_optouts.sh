@@ -67,6 +67,7 @@ is "--no-reap ships" "0" "$rc"
 is "  and the merged branch SURVIVES" "topic/merged" "$(branches "$D/main" | grep -x 'topic/merged' || echo '')"
 is "  and the shipped worktree survives" "0" "$([ -d "$D/wt" ] && echo 0 || echo 1)"
 has "  and the skip is announced" "$(cat "$D/out")" "cleanup: skipped (--no-reap)"
+is "  and no orphan warning with --no-reap" "0" "$(grep -c 'no longer exists' "$D/out")"
 
 D="$TMP/u14"; rehearse "$D"
 ( cd "$D/main" && git branch topic/merged )
@@ -82,6 +83,7 @@ is "a config reap:false ships" "0" "$rc"
 is "  and the merged branch SURVIVES" "topic/merged" "$(branches "$D/main" | grep -x 'topic/merged' || echo '')"
 is "  and the shipped worktree survives" "0" "$([ -d "$D/wt" ] && echo 0 || echo 1)"
 has "  and the skip names the config route" "$(cat "$D/out")" "reap"
+is "  and no orphan warning with reap:false" "0" "$(grep -c 'no longer exists' "$D/out")"
 
 D="$TMP/u15"; rehearse "$D"
 python3 - "$D/wt/rtc-ship.json" <<'PY'

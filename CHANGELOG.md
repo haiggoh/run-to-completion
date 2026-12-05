@@ -1,5 +1,139 @@
 # Changelog
 
+## [Unreleased]
+
+## [1.8.2] — 2026-12-04 — --bump-versions takes the title as the heading subtitle, never the previous entry's
+
+### Fixed
+- `rtc-ship.sh --bump-versions <wt> <ver> "<title>"` copied the PREVIOUS entry's whole heading,
+  subtitle included, and dropped the title into a bullet — cost-tracker 0.25.1 and free-agents
+  0.68.1 both got the prior release's subtitle (and audit-loose-ends 0.13.14 a stale plan path).
+  The inherited structure (level, brackets, date) is kept, everything after the date is cut, and
+  the title argument becomes the only subtitle; without a title the heading carries none. The body
+  keeps the placeholder the release door refuses to publish, so real notes are still required.
+  New test: `tests/test_c2_bump_subtitle.sh` (red on 1.8.1, green here).
+- `portable/` was left at 1.8.0 by the 1.8.1 ship; regenerated.
+
+### Docs
+- The fail-fast + log watcher plan (`docs/superpowers/plans/2026-12-03-…`) is marked `completed`
+  — its work shipped as 1.8.0 / 1.8.1, but the closing step never ran.
+
+## [1.8.1] — 2026-12-03 — a branch that already contains main ships without a rebase
+
+### Fixed
+- `rtc-ship.sh` rebased every branch onto `origin/<default>` before its gates, even one that
+  already contained it. A branch that took main in by a **merge** (the rule for a pushed branch)
+  was flattened: the merge was dropped, every commit replayed, and a conflict the merge had
+  already resolved came back, so the ship refused (2026-12-03, motion-pipeline 0.8.16:
+  `CONFLICT … tests/test_render_screen.py`). Now, after the fetch, a branch that contains
+  `origin/<default>` skips the rebase and the log says
+  `already contains origin/<default> — no rebase`; a branch behind it rebases as before, and the
+  fast-forward merge after the gates is unchanged. New `tests/test_ship_rebase_contained.sh`
+  (rehearsal rig, cases A–E: merged-in conflict, behind-and-linear, plainly ahead, main moved
+  from a second clone): it failed on 1.7.12 and passes now; six mutations all RED.
+
+## [1.8.0] — 2026-12-03 — ship fails fast; the ship skill arms a log watcher
+
+### Added
+- **Fail-fast gates** (`RTC_FAIL_FAST` / `rtc-ship.json "fail_fast"`, default **ON**): the first
+  FINAL gate failure — after any stall retry — cancels the gates still running and ends the run.
+  `watch_gate` gains an optional sibling-pid argument and returns **125** when that sibling failed
+  first, so a failing pre-flight ends a long suite within ~2 polls; the cancel path `kill_tree`s
+  only the pids `gates()` launched (never a name-based kill). `0` / `false` runs every gate; a
+  set-but-invalid value exits **2** naming the key before any gate launches.
+  Pinned by `tests/test_gate_failfast.sh` (mutations RED: no `kill_tree` → orphan RED,
+  4th arg ignored → RED, default 0 → RED).
+- **Vendored `bin/watch-until`** — byte-identical copy of free-agents' transient watcher, pinned by
+  `bin/watch-until.provenance` (source URL + commit + sha256). `scripts/vendor-watch-until.sh`
+  re-vendors from a free-agents checkout (passed as an argument, never hardcoded) and refuses a
+  dirty source. The portable package carries it as `scripts/watch-until`. Pinned by
+  `tests/test_watch_until_vendored.sh` (mutation RED: a 1-byte local edit breaks the sha test).
+- **The ship skill arms a log watcher with every background ship**: step 4 launches
+  `rtc-ship.sh … > "$L" 2>&1; echo "EXIT:$?" >> "$L"` with `run_in_background` (a FRESH log per
+  run) and, in the same response, the vendored `${CLAUDE_PLUGIN_ROOT}/bin/watch-until
+  --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m`; a detected `✖` is reported, `TaskStop`s the
+  ship only if still running (fail-fast normally already exited it), confirms nothing was
+  published via `git ls-remote`, then ship and watcher are relaunched together. The `cd` to the
+  canonical checkout is its own foreground call before the launch. Pinned by
+  `tests/test_ship_skill_watcher.sh` (mutation RED: watcher line dropped).
+
+### Fixed
+- A FAILED gate whose log carries no `FAIL`/`✖` lines (a quiet `exit 1`) no longer errexit-kills
+  the ship mid-classification (grep's rc 1 under `set -euo pipefail` stopped the run before the
+  cancel/baseline/tail steps); the classification greps are now `|| :`-guarded.
+- QC review (out-of-family dispatch, 2026-12-03) fixed two fail-fast edges: the pytest
+  `no tests ran` branch now sets `failed_label`/`failed_log` (the cancel line no longer prints
+  `after  failed` and the baseline diagnoses the real gate), and `watch_gate` reaps an
+  already-exited foreground (ps zombie check) before honoring a sibling's failure, so a passed
+  gate is never reported cancelled. Pinned by `no_tests_ran_names_the_failed_gate` and
+  `finished_gate_not_mislabeled` in `tests/test_gate_failfast.sh`.
+- QC review #2 (out-of-family dispatch, 2026-12-03): the vendored-watcher suite now pins the
+  upstream sha as a literal — a coordinated file+provenance edit goes RED, not just a local
+  edit — and drives `scripts/vendor-watch-until.sh` itself (clean-checkout vendoring with
+  provenance commit+sha, dirty-source refusal rc 2 leaving the copy untouched, and the
+  --help / unknown-flag / no-args / non-git argument contracts); the vendor script refuses a
+  non-git directory with rc 2 instead of crashing on `rev-parse`. The ship-skill suite pins the
+  step-4 clauses (cd-first, `EXIT:$?`, `--deadline 90m`, `git ls-remote` confirmation,
+  TaskStop-only-if-running, do-not-retry-blindy, relaunch-both) inside the step-4 block and
+  scans shipped files for `~/ClaudeWorkspace` / plugin-cache paths.
+- Final review (out-of-family dispatch, 2026-12-03) fixed two more fail-fast edges: with
+  fail-fast OFF the sibling watch in `watch_gate` is never armed (a failing pre-flight no
+  longer cancels a running suite under `RTC_FAIL_FAST=0` — previously silent), and a gate that
+  reaps 0 after the cancel attempt keeps its true rc instead of being reported 125. Pinned by
+  `optout_preflight_fail_runs_suite_to_end`. The fail-fast suite's whole-run elapsed bound is
+  60 s against a 90 s rig guard: under the ship's 12-way parallel gate the version-gate overhead
+  alone measured up to ~40 s (the same load flaked `test_gate_supervision.sh`'s 30 s bound).
+
+## [1.7.12] — 2026-12-01 — cleanup reports tree-identical but unmerged remote branches (report-only)
+
+### Added
+- After a ship, `rtc-ship.sh`'s cleanup prints a notice for every remote branch whose tree is
+  identical to the shipped default branch's tree but whose commits are not its ancestors — the
+  hand-flattened-duplicate shape (2026-12-01: the get-haiggoh 0.13.6 ship left
+  `feat/shipped-tree-smoke-ci` behind because its merge-shaped commits are no ancestor of main).
+  Report-only: tree-equality is not a disposable criterion (another machine's worktree may sit on
+  the ref), so nothing is deleted; the notice names the manual `git push origin --delete`.
+  Pinned by `tests/test_cleanup_leftover_report.sh` (mutations RED: deleting instead of
+  reporting, and reporting already-merged branches).
+
+## [1.7.11] — 2026-12-01
+
+### Fixed — `run-in-terminal` never hands Terminal.app another session's identity
+- A Terminal.app cold-started by a Claude session's `osascript` keeps that environment and
+  gives it to EVERY later window (2026-12-01: windows ran with transcript saving off —
+  "inherited CLAUDE_CODE_CHILD_SESSION marker"). The session-identity set is now unset for the
+  script itself (every `osascript` call), and the window command unsets it again, so a
+  Terminal that is already poisoned still starts the command clean. Route credentials are
+  untouched (`launch-claude-session` inherits them on purpose).
+- Tests: the fake `osascript` records env NAMES; the captured window command is EXECUTED in a
+  poisoned shell and must start with none of the identity (mutations RED, incl. an echoed
+  `unset` that a string check alone passed).
+
+## [1.7.10] — 2026-12-01
+
+- honour `LA_GH_RELEASE_DENIED=1`: free-agents exports it where its blind-trust "Always block Github
+  releases" deny entry is installed — an entry that only matched `gh release create` typed into the
+  Bash tool, never the same command inside this loop. The ship now merges, tags and pushes, then
+  skips the assets, the GitHub release and post-release, and says so (finale + a ⛔ phase line).
+
+## [1.7.9] — 2026-11-30
+
+- refuse to ship when a caller shell stands inside the reaped worktree
+
+## [1.7.8] — 2026-11-30
+
+- feat: post-reap orphan warning naming the reaped worktree
+
+  After every successful reap (clean-tree and backup-first), cleanup now also prints
+  `⚠ worktree <WT> no longer exists — any shell or session whose cwd is inside it is
+  orphaned; cd elsewhere (e.g. cd ~) before the next command`. An in-rtc `$PWD` check
+  cannot see this route — the ship ran as `cd <canonical> && rtc-ship.sh <wt>` while the
+  harness session's cwd was left inside the worktree (3 recurrences on 2026-11-29, first
+  post-ship verify failed unrun). No warning on any keeping path (`--no-reap`,
+  `RTC_SKIP_CLEANUP=1`, `"reap": false`). Tests: positive pins on both reap paths naming
+  the exact reaped path, negative pins on both skip routes; full gate
+  (`parallel -j 12 bash ::: tests/test_*.sh`) green.
+
 ## [1.7.7] — 2026-11-28
 
 ### Fixed — the post-tag visibility probe works for PRIVATE repos

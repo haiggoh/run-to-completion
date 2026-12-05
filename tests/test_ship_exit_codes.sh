@@ -53,7 +53,7 @@ ship_full() {  # ship_full <dir> [env=val...] — FULL ship path under a 120 s o
                # (rtc 1.5.0), and the rig's primary is one by construction.
   local d=$1; shift
   mkdir -p "$d/log" "$d/shiplogs" "$d/home"
-  ( cd "$d-wt" && exec env HOME="$d/home" GATES_LOG="$d/log" RTC_SHIP_LOG_DIR="$d/shiplogs" "$@" \
+  ( cd "$d" && exec env HOME="$d/home" GATES_LOG="$d/log" RTC_SHIP_LOG_DIR="$d/shiplogs" "$@" \
       bash "$ROOT/bin/rtc-ship.sh" "$d-wt" 9.9.9 "probe" >"$d/log/out" 2>&1 </dev/null ) &
   RIG_GPID=$!
   STALL_RIG_GROUPS="$STALL_RIG_GROUPS $RIG_GPID"

@@ -62,7 +62,7 @@ is "  and never polled raw.githubusercontent.com" "0" "$(grep -c '^curl .*raw.gi
 
 echo "== a STALE private surface fails, naming the surface and what it held =="
 D="$TMP/priv-stale"; rehearse "$D"; make_plain_cl "$D"; stub_gh_private "$D" true; stub_curl_changelog "$D"
-rc=$( cd "$D/wt" && CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 \
+rc=$( cd "$D/main" && CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 \
       RTC_PLUGIN_CACHE="$D/cache" RTC_BACKUP_DIR="$TMP/bk" RTC_TAG_VISIBILITY_DELAY=0 \
       RTC_TAG_VISIBILITY_TRIES=2 PUBLISHED_VERSION=0.1.0 RTC_SHIP_LOG_DIR="$D/logs" \
       "$ROOT/bin/rtc-ship.sh" "$D/wt" 0.2.0 'second' >"$D/out" 2>&1; echo $? )

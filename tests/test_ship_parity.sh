@@ -73,7 +73,7 @@ D="$TMP/p4b"; rehearse "$D"; mkdir -p "$D/wt/.rtc"
 printf '#!/usr/bin/env bash\necho "built it"\n' > "$D/wt/.rtc/pre-package.sh"
 chmod +x "$D/wt/.rtc/pre-package.sh"
 ( cd "$D/wt" && git add -A && git commit -qm 'passing pre-package' )
-rc=$( ( cd "$D/wt" && CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 RTC_PLUGIN_CACHE="$D/cache" \
+rc=$( ( cd "$D/main" && CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 RTC_PLUGIN_CACHE="$D/cache" \
         RTC_BACKUP_DIR="$TMP/bk" RTC_TAG_VISIBILITY_DELAY=0 PUBLISHED_VERSION=0.2.0 \
         RTC_SHIP_LOG_DIR="$D/logs" "$ROOT/bin/rtc-ship.sh" "$D/wt" 0.2.0 'second' ) >"$D/out" 2>&1; echo $?)
 is "p4b a ship with RTC_SHIP_LOG_DIR ships" "0" "$rc"
@@ -82,7 +82,7 @@ has "  and the passing phase has a verdict" "$(cat "$D/out")" "✓ pre-package"
 
 # p5 — a failing upload is shown too: gh reports API errors on stdout, which went to /dev/null.
 D="$TMP/p5"; rehearse "$D"
-rc=$( ( cd "$D/wt" && CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 RTC_PLUGIN_CACHE="$D/cache" \
+rc=$( ( cd "$D/main" && CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 RTC_PLUGIN_CACHE="$D/cache" \
         RTC_BACKUP_DIR="$TMP/bk" RTC_TAG_VISIBILITY_DELAY=0 PUBLISHED_VERSION=0.2.0 GH_FAIL_CREATE=1 RTC_SHIP_LOG_DIR="$D/logs" \
         "$ROOT/bin/rtc-ship.sh" "$D/wt" 0.2.0 'second' ) >"$D/out" 2>&1; echo $?)
 is "p5 a failing gh release create fails the ship" "1" "$([ "$rc" != 0 ] && echo 1 || echo 0)"
@@ -103,7 +103,7 @@ D="$TMP/p6"; rehearse "$D"; set_assets "$D" "dist/*.tar.gz"
 is "p6 a ship with an asset ships" "0" "$(ship "$D" 0.2.0 'second')"
 has "  and lists what the release holds" "$(cat "$D/out")" "asset: rehearsal-0.2.0.tar.gz"
 D="$TMP/p6b"; rehearse "$D"; set_assets "$D" "dist/*.tar.gz"
-rc=$( ( cd "$D/wt" && CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 RTC_PLUGIN_CACHE="$D/cache" \
+rc=$( ( cd "$D/main" && CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 RTC_PLUGIN_CACHE="$D/cache" \
         RTC_BACKUP_DIR="$TMP/bk" RTC_TAG_VISIBILITY_DELAY=0 PUBLISHED_VERSION=0.2.0 \
         GH_VIEW_DROP=rehearsal-0.2.0.tar.gz RTC_SHIP_LOG_DIR="$D/logs" "$ROOT/bin/rtc-ship.sh" "$D/wt" 0.2.0 'second' ) >"$D/out" 2>&1; echo $?)
 is "p6b an asset missing from the published release fails the ship" "1" "$([ "$rc" != 0 ] && echo 1 || echo 0)"

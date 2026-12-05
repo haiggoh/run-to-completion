@@ -34,7 +34,8 @@
 #   0     success
 #   1     a gate, the version check, or a later ship step failed
 #   2     usage or config error (unknown flag, bad version argument, invalid rtc-ship.json value),
-#         or the door refused the target: the canonical checkout / not inside a git work tree
+#         or the door refused the target: the canonical checkout / not inside a git work tree /
+#         a shell standing inside the worktree the ship will reap (refuses only when reaping is on)
 #   124   a gate STALLED — no output and no CPU for the stall window (the timeout(1) convention).
 #         It dominates a mixed run (a stall beats an ordinary failure). Callers may branch on 124
 #         (e.g. re-run with RTC_BASELINE=1 for a branch-only vs pre-existing label); any non-zero
@@ -75,6 +76,11 @@
 #                       default). A SET but invalid value exits 2 naming the key, before any gate
 #                       launches. A stall that passes on retry is reported loudly (⚠ recovered
 #                       line + <log>.attempt1 / <log>.attempt1.stall kept).
+#   RTC_FAIL_FAST       fail-fast policy: the first FINAL gate failure (after any stall retry)
+#                       cancels the gates still running and ends the run (default 1 = ON;
+#                       rtc-ship.json "fail_fast" sits between this env var and the default;
+#                       0/false runs every gate). A SET but invalid value exits 2 naming the
+#                       key, before any gate launches.
 #   RTC_BASELINE=1      after a failed gate, re-run that gate on origin/<default> in a throwaway
 #                       worktree and label its failed lines branch-only vs pre-existing
 #                       (diagnosis only — the gate still fails)
@@ -105,7 +111,13 @@ usage() { awk 'NR==1 {next} !/^#/ {exit} {sub(/^# ?/, ""); print}' "$0"; }
 # extra-version-surface resolver) lives here, whether this is a checkout, a worktree or the
 # installed plugin cache.
 RTC_SHIP_DIR=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# The caller's working directory, captured BEFORE the door's `cd "$WT"`: the ship reaps $WT, and
+# a shell standing inside it loses its cwd when the reap runs (3rd recurrence 2026-11-28).
+CALLER_PWD=$(pwd -P)
 T0=${SECONDS:-0}
+BG_RC=""   # set by watch_gate once a watched sibling gate (<bg-pid>) has been reaped; gates() reads it
+FF=1       # the fail-fast policy (fail_fast()); gates() resolves it at the door before any fork
+PF_PID=""  # the running pre-flight's pid — the only pid fail-fast may cancel
 phase() { printf '[%4ss] %s\n' "$((SECONDS - T0))" "$*"; }
 # A phase whose output goes to /dev/null cannot be judged from the log: "ran quietly" and "died
 # silently, having done nothing" print the same nothing. fa-ship.sh learned this on 2026-10-26 on its
@@ -155,6 +167,20 @@ stall_retries() {  # how often a STALLED gate is re-run: RTC_STALL_RETRIES > rtc
     ''|*[!0-9]*) echo "✖ $src must be a non-negative integer, got '$v'" >&2; return 1 ;;
   esac
   printf '%s\n' "$v"
+}
+
+fail_fast() {  # the fail-fast policy: RTC_FAIL_FAST > rtc-ship.json "fail_fast" > 1 (ON).
+               # Prints 1 or 0 (cfg bools arrive as 1/0). A SET but invalid value is a config
+               # error: return 1, and gates() turns that into exit 2 at the door, before any
+               # gate launches (same rule as stall_seconds / stall_retries).
+  local v src
+  if [ -n "${RTC_FAIL_FAST:-}" ]; then v=$RTC_FAIL_FAST; src="RTC_FAIL_FAST"
+  else v=$(cfg_get "fail_fast" "1"); src='rtc-ship.json "fail_fast"'; fi
+  case "$v" in
+    1|true)  printf '1\n' ;;
+    0|false) printf '0\n' ;;
+    *) echo "✖ $src must be 1/0 (env) or true/false (json), got '$v'" >&2; return 1 ;;
+  esac
 }
 
 timeout_vs_stall_warn() {  # timeout_vs_stall_warn <label> <text> — if <text> carries a per-test
@@ -247,19 +273,46 @@ stall_dump_block() {  # stall_dump_block <log> — the per-test timeout dump (py
   ' "$1" 2>/dev/null || :
 }
 
-watch_gate() {  # watch_gate <label> <log> <pid> — wait for the gate command; return its exit
-                # status, or 124 after a stall, having written <log>.stall and killed the tree.
-                # Stall = BOTH the log size and the tree CPU unchanged across consecutive samples
-                # spanning >= stall_seconds; samples every ${RTC_STALL_POLL:-15} s.
-  local label=$1 log=$2 pid=$3
+watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gate command; return its
+                # exit status, or 124 after a stall (having written <log>.stall and killed the
+                # tree), or 125 when <bg-pid>, a sibling gate watched for fail-fast, has exited
+                # non-zero first: this tree is kill_treed and the sibling's rc is left in BG_RC
+                # for gates() to classify. Stall = BOTH the log size and the tree CPU unchanged
+                # across consecutive samples spanning >= stall_seconds; samples every ${RTC_STALL_POLL:-15} s.
+  local label=$1 log=$2 pid=$3 bg=${4:-}
   local stall poll size cpu last_size=-1 last_cpu=-1 stall_start now rc
   stall=$(stall_seconds) || return 1
   poll=${RTC_STALL_POLL:-15}
   case "$poll" in ''|*[!0-9]*|0) poll=15 ;; esac
   while :; do
+    # A gate that already exited is reaped FIRST, with its true rc — a sibling's failure must
+    # never mislabel a gate that already finished (QC 2026-12-03: with the bg check ahead of the
+    # reap, a passed gate could be reported 125/cancelled when both exited in one poll window).
     if ! kill -0 "$pid" 2>/dev/null; then
       rc=0; wait "$pid" || rc=$?
       return "$rc"
+    fi
+    # fail-fast: a sibling that already failed ends this tree NOW, not at the suite's end. The
+    # sibling is reaped only once (BG_RC empty = not yet reaped — a second wait would read 127).
+    # FF is a global resolved at the door before any fork: with fail-fast OFF the sibling watch
+    # is never armed, so 0/false truly runs every gate (QC3 finding 1, 2026-12-03).
+    if [ "$FF" = 1 ] && [ -n "$bg" ] && [ -z "$BG_RC" ] && ! kill -0 "$bg" 2>/dev/null; then
+      BG_RC=0; wait "$bg" 2>/dev/null || BG_RC=$?
+      if [ "$BG_RC" != 0 ]; then
+        # A foreground that already exited (zombie or reaped) keeps its true rc — only a
+        # still-running foreground is cancelled. kill -0 cannot see "exited but not yet
+        # reaped", so ask ps for the state (QC 2026-12-03, second pass).
+        st=$(ps -o stat= -p "$pid" 2>/dev/null || :)
+        case "$st" in
+          ""|Z*) rc=0; wait "$pid" 2>/dev/null || rc=$?; return "$rc" ;;
+        esac
+        kill_tree "$pid"
+        wait "$pid" 2>/dev/null; rc=$?
+        # A gate that reaps 0 despite the kill attempt genuinely passed — report its true rc
+        # instead of 125 (QC3 finding 2, 2026-12-03: the ps window could otherwise mislabel a pass).
+        if [ "$rc" -eq 0 ]; then return 0; fi
+        return 125
+      fi
     fi
     size=$(wc -c <"$log" 2>/dev/null || printf 0)
     size=${size//[!0-9]/}; [ -n "$size" ] || size=0
@@ -285,15 +338,16 @@ watch_gate() {  # watch_gate <label> <log> <pid> — wait for the gate command; 
   done
 }
 
-rerun_gate() {  # rerun_gate <label> <log> <cmd> — keep the first attempt's artefacts
+rerun_gate() {  # rerun_gate <label> <log> <cmd> [<bg-pid>] — keep the first attempt's artefacts
                # (<log>→<log>.attempt1, <log>.stall→<log>.attempt1.stall), relaunch the gate,
-               # return watch_gate's rc for the retry.
-  local label=$1 log=$2 cmd=$3 pid wrc
+               # return watch_gate's rc for the retry. <bg-pid> is forwarded so a sibling's
+               # failure still ends the retry.
+  local label=$1 log=$2 cmd=$3 bg=${4:-} pid wrc
   if [ -f "$log" ]; then mv "$log" "$log.attempt1"; fi
   if [ -f "$log.stall" ]; then mv "$log.stall" "$log.attempt1.stall"; fi
   bash -c "$cmd" </dev/null >"$log" 2>&1 &
   pid=$!
-  wrc=0; watch_gate "$label" "$log" "$pid" || wrc=$?
+  wrc=0; watch_gate "$label" "$log" "$pid" "$bg" || wrc=$?
   return "$wrc"
 }
 
@@ -303,13 +357,14 @@ watch_maybe_retry() {  # watch_maybe_retry <label> <log> <cmd> <pid> <retries> �
                        # other = ordinary failure) and GATE_RECOVERED=1 when the retry passed.
                        # <retries> is resolved by the CALLER before any fork: a config error must
                        # never leave a launched gate unsupervised (validator minor M3). Always
-                       # returns 0: classification is the caller's.
-  local label=$1 log=$2 cmd=$3 pid=$4 retries=$5 wrc
+                       # returns 0: classification is the caller's. Optional <bg-pid> (6th arg)
+                       # is forwarded to watch_gate for fail-fast.
+  local label=$1 log=$2 cmd=$3 pid=$4 retries=$5 bg=${6:-} wrc
   GATE_RECOVERED=0
-  wrc=0; watch_gate "$label" "$log" "$pid" || wrc=$?
+  wrc=0; watch_gate "$label" "$log" "$pid" "$bg" || wrc=$?
   if [ "$wrc" = 124 ] && [ "$retries" -gt 0 ]; then
     phase "⚠ $label STALLED — retrying once (first attempt kept as ${log}.attempt1 / ${log}.attempt1.stall)"
-    wrc=0; rerun_gate "$label" "$log" "$cmd" || wrc=$?
+    wrc=0; rerun_gate "$label" "$log" "$cmd" "$bg" || wrc=$?
     if [ "$wrc" = 0 ]; then
       GATE_RECOVERED=1
       phase "⚠ $label STALLED once — passed on retry (diagnosis kept in ${log}.attempt1.stall)"
@@ -319,13 +374,29 @@ watch_maybe_retry() {  # watch_maybe_retry <label> <log> <cmd> <pid> <retries> �
   return 0
 }
 
-gate_once() {  # gate_once <label> <log> <cmd> — launch <cmd> and watch it with the stall retry.
-               # Resolves stall_retries BEFORE the fork: an invalid value returns 2 with NO gate
-               # launched (M3), instead of leaving a running gate unsupervised.
-  local label=$1 log=$2 cmd=$3 retries
+gate_once() {  # gate_once <label> <log> <cmd> [<bg-pid>] — launch <cmd> and watch it with the
+               # stall retry. <bg-pid> (the running pre-flight) is forwarded so its failure can
+               # end this gate early (watch_gate rc 125). Resolves stall_retries BEFORE the fork:
+               # an invalid value returns 2 with NO gate launched (M3), instead of leaving a
+               # running gate unsupervised.
+  local label=$1 log=$2 cmd=$3 bg=${4:-} retries
   retries=$(stall_retries) || return 2
   bash -c "$cmd" </dev/null >"$log" 2>&1 &
-  watch_maybe_retry "$label" "$log" "$cmd" "$!" "$retries"
+  watch_maybe_retry "$label" "$log" "$cmd" "$!" "$retries" "$bg"
+}
+
+ff_cancel_pf() {  # ff_cancel_pf <failed-label> — fail-fast ON and a gate finally failed: cancel the
+                  # still-running pre-flight. kill_tree only the pid gates() launched (never a
+                  # name-based kill), reap it, print the phase line, clear PF_PID so the pre-flight
+                  # classification block is skipped — the cancel line already says what happened.
+  local failed=$1
+  [ "$FF" = 1 ] || return 0
+  [ -n "$PF_PID" ] || return 0
+  kill -0 "$PF_PID" 2>/dev/null || return 0
+  kill_tree "$PF_PID"
+  wait "$PF_PID" 2>/dev/null || :   # the killed tree's 143/137 must not errexit before the phase line
+  phase "✖ fail-fast: cancelled pre-flight gates after $failed failed (RTC_FAIL_FAST=0 runs every gate)"
+  PF_PID=""
 }
 
 _gate_fail_keys() {  # _gate_fail_keys <log> — the test keys of FAILED/ERROR (pytest) and "  FAIL " lines
@@ -926,7 +997,7 @@ worktree_tree() {  # the tree id of what the suites will actually read: the WORK
 }
 
 gates() {
-  local tree stamp d rc=0 pids=() names=() out
+  local tree stamp d rc=0 pids=() names=() out ff
   local stall_seen=0 wrc failed_label="" failed_log="" stalls_recovered=""
   tree=$(worktree_tree) || { echo "✖ could not hash the working tree for the test stamp" >&2; return 1; }
   stamp="$(git rev-parse --git-common-dir)/rtc-tested/$tree"
@@ -942,6 +1013,11 @@ gates() {
   # The retry count is resolved at the same door: a SET but invalid value is a CONFIG error —
   # return 2 (exit 2 at every caller) before any gate launches, never a silent default.
   stall_retries >/dev/null || return 2
+  # The fail-fast policy is resolved at the same door: a SET but invalid value is a CONFIG
+  # error — return 2 (exit 2 at every caller) before any gate launches, never a silent default.
+  ff=$(fail_fast) || return 2
+  FF=$ff
+  BG_RC=""
   # Worker count: env, then rtc-ship.json's test_workers, then 12. The config key was documented
   # and never read (2026-10-27) — a SET but invalid value now aborts rather than falling through.
   local workers src
@@ -954,11 +1030,11 @@ gates() {
   # Pre-flight runs ALONGSIDE the main suite, not before it: its suites are the ones the main
   # collection skips (a second venv's), so the two are disjoint, and serially every ship waited
   # ~2 minutes for it. Its output goes to a log and is shown when it fails.
-  local pf_pid=""
+  PF_PID=""
   if [ -x .rtc/pre-flight.sh ]; then
     timeout_vs_stall_warn "pre-flight gates" "$(cat .rtc/pre-flight.sh)"
     ./.rtc/pre-flight.sh </dev/null >"$d/pre-flight" 2>&1 &
-    pf_pid=$!
+    PF_PID=$!
   fi
   # How this repo's tests run is the REPO'S business, not the tool's assumption. A pytest suite is
   # the default, but a repo of shell suites would otherwise collect nothing and exit 5 — so the
@@ -976,19 +1052,28 @@ gates() {
       return 2
     fi
     timeout_vs_stall_warn "tests (config)" "$test_cmd"
-    gate_once "tests (config)" "$d/main" "$test_cmd" || return 2
+    gate_once "tests (config)" "$d/main" "$test_cmd" "$PF_PID" || return 2
     wrc=$GATE_RC
     if [ "$GATE_RECOVERED" = 1 ]; then
       stalls_recovered="$stalls_recovered tests (config)"
       phase "tests (config): pass (after one recovered stall)"
+    elif [ "$wrc" = 125 ]; then
+      # Ended by a sibling's failure (fail-fast): this gate was cancelled, not failed on its own.
+      rc=1; failed_label="tests (config)"; failed_log="$d/main"
+      if [ "$FF" = 1 ]; then
+        phase "✖ fail-fast: cancelled tests (config) after pre-flight gates failed (RTC_FAIL_FAST=0 runs every gate)"
+      fi
     elif [ "$wrc" = 0 ]; then phase "tests (config): pass"
     elif [ "$wrc" = 124 ]; then
       rc=1; stall_seen=1; failed_label="tests (config)"; failed_log="$d/main"
       phase "✖ tests (config) STALLED — diagnosis in $d/main.stall"
     else
       rc=1; failed_label="tests (config)"; failed_log="$d/main"
-      phase "✖ tests (config) FAILED"; grep -E "FAIL|✖" "$d/main" | head -10 >&2
+      phase "✖ tests (config) FAILED"; grep -E "FAIL|✖" "$d/main" | head -10 >&2 || :   # a quiet log has no FAIL lines; grep's 1 must not errexit before the cancel/tail
     fi
+    # fail-fast: a FINAL failure (not 125, where the sibling already ended this gate) cancels the
+    # still-running pre-flight; the pytest loop below skips its remaining gates the same way.
+    if [ "$rc" != 0 ] && [ "$wrc" != 125 ]; then ff_cancel_pf "$failed_label"; fi
   else
     # pytest where it is installed: the pipx location first (where this machine's lives), then PATH,
     # then the active interpreter's module. Never a single hardcoded path (2026-10-25 review).
@@ -1004,28 +1089,40 @@ gates() {
     # watch_gate waits FIRST, so the log is complete before it is classified; a stall is named
     # here and resolved to rc 124 at gates()' exit, an ordinary failure classifies as before.
     # gate_once adds the single automatic retry of a STALLED gate (stall_retries).
-    gate_once "pytest ${names[$i]}" "$d/${names[$i]}" "$pcmd" || return 2
+    gate_once "pytest ${names[$i]}" "$d/${names[$i]}" "$pcmd" "$PF_PID" || return 2
     wrc=$GATE_RC
     if [ "$GATE_RECOVERED" = 1 ]; then
       stalls_recovered="$stalls_recovered pytest ${names[$i]}"
       phase "pytest ${names[$i]}: pass (after one recovered stall)"
+    elif [ "$wrc" = 125 ]; then
+      rc=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
+      if [ "$FF" = 1 ]; then
+        phase "✖ fail-fast: cancelled pytest ${names[$i]} after pre-flight gates failed (RTC_FAIL_FAST=0 runs every gate)"
+      fi
     elif [ "$wrc" = 124 ]; then
       rc=1; stall_seen=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
       phase "✖ pytest ${names[$i]} STALLED — diagnosis in $d/${names[$i]}.stall"
     elif [ "$wrc" != 0 ]; then
       rc=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
       phase "✖ pytest ${names[$i]} FAILED: $(grep -E 'passed|failed|error' "$d/${names[$i]}" | tail -1)"
-      grep -E '^(FAILED|ERROR) ' "$d/${names[$i]}" | head -10 >&2
+      grep -E '^(FAILED|ERROR) ' "$d/${names[$i]}" | head -10 >&2 || :   # same errexit guard as the config branch
     elif grep -q "no tests ran" "$d/${names[$i]}"; then
-      rc=1; phase "✖ pytest ${names[$i]} collected NO tests — declare a test_cmd in rtc-ship.json"
+      # fail-fast needs the label here too: the cancel line and the baseline read failed_label /
+      # failed_log, and this branch is a failure (QC 2026-12-03: an empty label printed
+      # "after  failed" and the baseline diagnosed an empty log).
+      rc=1; failed_label="pytest ${names[$i]}"; failed_log="$d/${names[$i]}"
+      phase "✖ pytest ${names[$i]} collected NO tests — declare a test_cmd in rtc-ship.json"
     else
       phase "pytest ${names[$i]}: $(grep -E 'passed|failed' "$d/${names[$i]}" | tail -1)"
     fi
+    if [ "$rc" != 0 ] && [ "$wrc" != 125 ]; then ff_cancel_pf "$failed_label"; fi
+    if [ "$FF" = 1 ] && [ "$rc" != 0 ]; then break; fi   # fail-fast: skip the remaining gates
   done
-  if [ -n "$pf_pid" ]; then
+  if [ -n "$PF_PID" ]; then
     local retries
     retries=$(stall_retries) || return 2
-    watch_maybe_retry "pre-flight gates" "$d/pre-flight" "./.rtc/pre-flight.sh" "$pf_pid" "$retries"
+    if [ -n "$BG_RC" ]; then GATE_RC=$BG_RC; GATE_RECOVERED=0   # watch_gate already reaped it (125 path)
+    else watch_maybe_retry "pre-flight gates" "$d/pre-flight" "./.rtc/pre-flight.sh" "$PF_PID" "$retries"; fi
     wrc=$GATE_RC
     if [ "$GATE_RECOVERED" = 1 ]; then
       stalls_recovered="$stalls_recovered pre-flight gates"
@@ -1260,7 +1357,9 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
   elif [ -n "$(git -C "$WT" status --porcelain)" ]; then
     echo "⚠ cleanup: kept $WT (the tree is dirty)" >&2
   elif [ -z "$extra" ]; then
-    git worktree remove --force "$WT" && git branch -q -D "$BR" \
+    git worktree remove --force "$WT" \
+      && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
+      && git branch -q -D "$BR" \
       && phase "cleanup: removed worktree $WT and branch $BR"
     if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
       cleanup_delete_origin_branch
@@ -1296,7 +1395,9 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
       # Count COPIED files, not listed lines: the log once reported the listed count after a
       # skipped copy, so "backed up N" could name files the backup never held.
       phase "cleanup: backed up $n file(s) to $bk"
-      git worktree remove --force "$WT" && git branch -q -D "$BR" \
+      git worktree remove --force "$WT" \
+        && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
+        && git branch -q -D "$BR" \
         && phase "cleanup: removed worktree $WT (backed up first)"
       if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
         cleanup_delete_origin_branch
@@ -1326,6 +1427,21 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
     case "$r" in "$DEFAULT_BRANCH"|HEAD) continue ;; esac
     printf '%s\n' "$in_wt" | grep -qx "$r" && continue
     git push -q origin --delete "$r" && phase "cleanup: deleted merged origin/$r"
+  done
+  # Report-only sweep for what the merged sweep cannot touch: a remote branch whose TREE is
+  # identical to the shipped upstream but whose commits are not its ancestors — a hand-flattened
+  # duplicate of the shipped branch (2026-12-01: the get-haiggoh 0.13.6 ship left
+  # feat/shipped-tree-smoke-ci behind because its merge-shaped commits are no ancestor of main).
+  # Tree-equality is NOT a disposable criterion — another machine's worktree may sit on the ref —
+  # so this only reports; the operator deletes by hand. Pinned by tests/test_cleanup_leftover_report.sh.
+  local utree
+  utree=$(git rev-parse "$upstream^{tree}" 2>/dev/null) || return 0
+  for r in $(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin); do
+    case "$r" in "$DEFAULT_BRANCH"|HEAD|"$BR") continue ;; esac
+    printf '%s\n' "$in_wt" | grep -qx "$r" && continue
+    git merge-base --is-ancestor "origin/$r" "$upstream" && continue
+    [ "$(git rev-parse "origin/$r^{tree}" 2>/dev/null)" = "$utree" ] || continue
+    phase "⚠ cleanup: origin/$r is tree-identical to $upstream but not merged — left in place (manual delete: git push origin --delete $r)"
   done
   return 0
 }
@@ -1477,6 +1593,41 @@ case "$REAP" in
   *) echo "✖ rtc-ship.json: \"reap\": '$REAP' is not a boolean (use true or false) — fix the config" >&2
      exit 2 ;;
 esac
+# --- the caller-cwd guard: the ship reaps $WT, so no shell may stand inside it ---------------------
+# 2026-11-27/28 (recurred 3×, latest 1.7.4): the session cwd stayed in the worktree and died with
+# the reap. The check is $CALLER_PWD PLUS every ancestor process's cwd, because the ship often
+# runs as `cd <canonical> && rtc-ship.sh <wt>` in a BACKGROUND Bash — a backgrounded cd does not
+# move the session shell, whose cwd is then visible only on an ancestor, never in this $PWD.
+# (Without lsof the walk degrades to the $CALLER_PWD check alone — the foreground route still caught.)
+WT_REAL=$(pwd -P)
+pid_cwd() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'; }
+inside_wt() {  # inside_wt <dir> — <dir> equals or lies under the worktree (all real paths)
+  local d=${1%/}
+  [ -n "$d" ] || return 1
+  [ "$d" = "$WT_REAL" ] && return 0
+  case "$d" in "$WT_REAL"/*) return 0 ;; esac
+  return 1
+}
+caller_inside_wt() {  # prints the offending cwd and returns 0 when one lies inside the worktree
+  local pid=$PPID depth=0 d
+  if inside_wt "$CALLER_PWD"; then printf '%s\n' "$CALLER_PWD"; return 0; fi
+  while [ -n "$pid" ] && [ "$depth" -lt 20 ]; do
+    case "$pid" in ''|*[!0-9]*) break ;; esac
+    [ "$pid" -gt 1 ] || break
+    d=$(pid_cwd "$pid")
+    if inside_wt "$d"; then printf '%s\n' "$d"; return 0; fi
+    pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d '[:space:]')
+    depth=$((depth + 1))
+  done
+  return 1
+}
+if [ "$REAP" = 1 ] && [ "$no_reap_seen" = 0 ] && [ "${RTC_SKIP_CLEANUP:-0}" != 1 ]; then
+  if offender=$(caller_inside_wt); then
+    echo "✖ this ship reaps $WT, and a shell is standing inside it: $offender" >&2
+    echo "   cd out first — e.g. cd $MAIN — or pass --no-reap to keep the worktree" >&2
+    exit 2
+  fi
+fi
 # The canonical-checkout rule, validated at the door for the same reason. Absent = no choice made
 # yet: ship around whatever state the checkout is in, and recommend the strict rule. true = refuse
 # unless the checkout is clean on the default branch. false = a deliberate choice, never nagged.
@@ -1554,7 +1705,15 @@ gate_fail() {  # gate_fail <rc> — restore the real branch, drop the throwaway,
 }
 trap 'gate_restore; exit 130' INT TERM
 git checkout -q -B "$GATE_BR" 2>/dev/null || { echo "✖ could not create the throwaway gate branch $GATE_BR" >&2; exit 2; }
-if ! git rebase -q "origin/$DEFAULT_BRANCH" >"$SHIP_LOG_DIR/rebase.log" 2>&1; then
+# 1.7.13: a branch that already CONTAINS the default branch (it took main in by a MERGE, the rule
+# for a pushed branch) needs no rebase, and a rebase would flatten it: the merge is dropped, every
+# commit replays, and a conflict the merge already resolved comes back (motion-pipeline 0.8.16).
+# The merge step below only needs ancestry, which this branch already has. The throwaway still
+# carries the gates, so the C1 restore path is identical in both cases.
+if git merge-base --is-ancestor "origin/$DEFAULT_BRANCH" HEAD; then
+  msg="already contains origin/$DEFAULT_BRANCH — no rebase (a merge-based catch-up stays intact)"
+  echo "$msg" >"$SHIP_LOG_DIR/rebase.log"; phase "$msg"
+elif ! git rebase -q "origin/$DEFAULT_BRANCH" >"$SHIP_LOG_DIR/rebase.log" 2>&1; then
   echo "✖ rebase onto origin/$DEFAULT_BRANCH failed — resolve it in $WT, then re-run:" >&2
   sed 's/^/      /' "$SHIP_LOG_DIR/rebase.log" | tail -n 15 >&2
   gate_fail 1
@@ -1826,6 +1985,17 @@ elif [ "${RTC_TAG_VISIBILITY:-1}" = 1 ]; then
   done
 fi
 
+# --- release blocked by the session (free-agents "Always block Github releases in blind-trust mode")
+# The blind-trust deny entry matches `gh release create` typed into the Bash tool, never the same
+# command run in THIS script — so the loop honours the launcher's LA_GH_RELEASE_DENIED=1 itself
+# (user 2026-12-01): merge, tag and push stand; assets, the release and post-release are skipped.
+RELEASE_DENIED=0
+if [ "${LA_GH_RELEASE_DENIED:-0}" = 1 ]; then
+  RELEASE_DENIED=1
+  phase "⛔ release skipped — LA_GH_RELEASE_DENIED=1 (\"Always block Github releases in blind-trust mode\"); ${PREFIX}${V} is tagged and pushed, publish it later with: gh release create ${PREFIX}${V}"
+fi
+if [ "$RELEASE_DENIED" != 1 ]; then  # (closes after the published-asset check below; not re-indented)
+
 # --- assets: built by the repo's own hook, so the tool never hardcodes a filename ----------
 if [ -x "$TOP/.rtc/pre-package.sh" ]; then
   ( cd "$TOP" && run_logged "pre-package" "$SHIP_LOG_DIR/pre-package.log" ./.rtc/pre-package.sh ) \
@@ -1917,6 +2087,8 @@ if [ "${#ASSETS[@]}" -gt 0 ]; then
   fi
 fi
 
+fi  # end of the RELEASE_DENIED != 1 block (assets + release + published-asset check)
+
 installed_version() {  # installed_version <plugin> — the version the INSTALLED cache holds, or ""
   local plugin=$1 base best v
   # Overridable so a test can point at a scratch cache: the real one is tool-owned state, and a
@@ -1998,7 +2170,7 @@ if [ -n "$PLUGIN" ] && [ "${RTC_SKIP_REFRESH:-0}" != 1 ]; then
   fi
   phase "installed $PLUGIN is $V"
 fi
-if [ -x "$TOP/.rtc/post-release.sh" ]; then
+if [ -x "$TOP/.rtc/post-release.sh" ] && [ "$RELEASE_DENIED" != 1 ]; then  # needs the release
   # FAIL, do not warn. post-release is where a repo verifies the refresh it just performed (the
   # installed copy is at $V, the tap formula points at this release). A warning here lets a release
   # whose refresh silently did nothing print "done — v1.2.3 is live", which is the exact failure
@@ -2027,4 +2199,6 @@ if [ -n "$skip_reasons" ]; then
 else
   cleanup || echo "⚠ cleanup failed; the release itself is done" >&2
 fi
-phase "🏃🚢 done — ${PREFIX}${V} is live"
+finale="${PREFIX}${V} is live"
+[ "$RELEASE_DENIED" = 1 ] && finale="${PREFIX}${V} merged, tagged and pushed; GitHub release skipped (LA_GH_RELEASE_DENIED=1)"
+phase "🏃🚢 done — $finale"

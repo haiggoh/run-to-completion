@@ -50,7 +50,7 @@ DFT="$DPD/defaults.json"
 echo "== the template is CREATED on the first ship invocation, announced with its full path =="
 D="$TMP/d1"; mkplain "$D"
 rm -f "$DFT"
-( cd "$D-wt" && HOME="$TMP/bk" PATH="$D/bin:$PATH" CLAUDE_PLUGIN_DATA="$DPD" RTC_SKIP_TESTS=1 RTC_SKIP_REFRESH=1 \
+( cd "$D" && HOME="$TMP/bk" PATH="$D/bin:$PATH" CLAUDE_PLUGIN_DATA="$DPD" RTC_SKIP_TESTS=1 RTC_SKIP_REFRESH=1 \
     bash "$ROOT/bin/rtc-ship.sh" "$D-wt" 9.9.9 'probe' >"$D/out" 2>&1 )
 is "the ship succeeds with a fresh template" "0" "$?"
 is "  the template file now exists" "0" "$([ -f "$DFT" ] && echo 0 || echo 1)"

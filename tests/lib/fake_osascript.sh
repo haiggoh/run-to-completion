@@ -6,13 +6,16 @@
 #                    on the first busy read, touch $FAKE_OSA_TOUCH when it is set
 #   "get tty"     -> /dev/ttys0FAKE
 #   "get history" -> cat $FAKE_OSA_HISTORY
-# Env: FAKE_OSA_LOG, FAKE_OSA_BUSY, FAKE_OSA_TOUCH, FAKE_OSA_HISTORY (all optional).
+# Env: FAKE_OSA_LOG, FAKE_OSA_BUSY, FAKE_OSA_TOUCH, FAKE_OSA_HISTORY, FAKE_OSA_ENV (all optional).
 set -u
 case "${1:-}" in -h|--help) echo "fake osascript for tests (see header)"; exit 0 ;; esac
 script="${2:-}"
 case "$script" in
 	*"do script"*)
 		[ -n "${FAKE_OSA_LOG:-}" ] && printf '%s\n----\n' "$script" >> "$FAKE_OSA_LOG"
+		# the NAMES (never values) of the env osascript ran with — a Terminal.app this call
+		# cold-starts would inherit it (1.7.11)
+		[ -n "${FAKE_OSA_ENV:-}" ] && env | cut -d= -f1 | sort > "$FAKE_OSA_ENV"
 		echo 42 ;;
 	*"get busy"*)
 		if [ -n "${FAKE_OSA_TOUCH:-}" ] && [ ! -e "$FAKE_OSA_TOUCH" ]; then : > "$FAKE_OSA_TOUCH"; fi

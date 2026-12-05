@@ -78,6 +78,35 @@ run nl --command 'echo hi' --verify false --timeout 2 --label "$(printf 'two\nli
 r=0; grep -qF '=== Claude opened this window to two lines and tab ===' "$TMP/nl.osa" || r=1
 check $r "control characters in --label become spaces (cannot break the AppleScript literal)"
 
+echo "== a session's identity never reaches Terminal (1.7.11) =="
+# 2026-12-01: a Terminal.app cold-started by a session's osascript kept that session's env and
+# gave it to every later window (transcripts off: "inherited CLAUDE_CODE_CHILD_SESSION marker").
+IDV="CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ID CLAUDE_PID CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_PROJECT_DIR"
+( for v in $IDV; do export "$v=planted"; done
+  export FAKE_OSA_ENV="$TMP/idv.env"
+  run idv --command 'echo hi' --verify false --timeout 2 )
+r=0; [ -s "$TMP/idv.env" ] || r=1
+for v in $IDV; do grep -qx "$v" "$TMP/idv.env" 2>/dev/null && r=1; done
+grep -qx HOME "$TMP/idv.env" 2>/dev/null && grep -qx PATH "$TMP/idv.env" 2>/dev/null || r=1
+check $r "osascript runs without the launching session's identity (a cold-started Terminal.app keeps it)"
+r=0; for v in $IDV; do grep -qE "unset ([A-Z_]+ )*${v}[ ;]" "$TMP/idv.osa" 2>/dev/null || r=1; done
+check $r "the window command unsets every identity var first (a poisoned Terminal still starts it clean)"
+# QC 2026-12-01: EXECUTE the captured window command in a shell that already carries the identity
+# (a poisoned Terminal) and assert on what the command itself sees — not on the string.
+( for v in $IDV; do export "$v=planted"; done
+  export FAKE_OSA_ENV=""
+  run idx --command "env | cut -d= -f1 | sort > '$TMP/idx.seen'" --verify false --timeout 2 )
+python3 - "$TMP/idx.osa" > "$TMP/idx.cmd" <<'PYEOF'
+import re, sys
+text = open(sys.argv[1]).read()
+m = re.search(r'do script "((?:[^"\\]|\\.)*)"', text)
+print(re.sub(r'\\(.)', r'\1', m.group(1)) if m else "")
+PYEOF
+( for v in $IDV; do export "$v=planted"; done; TERM=dumb bash -c "$(cat "$TMP/idx.cmd")" >/dev/null 2>&1 )
+r=0; [ -s "$TMP/idx.seen" ] || r=1
+for v in $IDV; do grep -qx "$v" "$TMP/idx.seen" 2>/dev/null && r=1; done
+check $r "run in a poisoned shell, the window command itself starts with none of the identity"
+
 echo "== non-darwin =="
 FAKE_UNAME=Linux run lin --command 'echo hi'
 r=0; [ "$(rc lin)" = 2 ] && grep -q 'needs macOS Terminal.app' "$TMP/lin.err" && [ ! -e "$TMP/lin.osa" ] || r=1
