@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.8.5] — 2026-12-05 — credential-free ANTHROPIC_* labels no longer count as a route
+
+### Fixed
+- **`--route auto` no longer mistakes model-menu labels for credentials.** `has_route()` counted
+  any `ANTHROPIC_[A-Z0-9_]+` variable, including the credential-free
+  `ANTHROPIC_CUSTOM_MODEL_OPTION*` labels Claude Code's model menu writes into the shell. On a
+  shell that carries those labels but no real route, `auto` resolved `inherit` and launched a
+  plain `claude` with no route, instead of the learned launcher. A route now requires
+  `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`, or
+  `CLAUDE_CODE_OAUTH_TOKEN`. What gets *copied* into the new window (`CREDENTIAL_VARS`) is
+  unchanged — copying harmless labels along is fine. Tests: `tests/test_launch_route.sh`
+  (labels-only fixture classifies `none`; labels + a real base URL still classify `env`),
+  `tests/test_launch_claude_session.sh` (outside a session with labels only, `auto` uses the
+  learned launcher; inside a wrapper session with labels-only env, `auto` falls to the launcher;
+  control: a real base URL is still inherited).
+
 ## [1.8.4] — 2026-12-05 — a failed ship never rewrites the real branch; shipped branches leave origin only with a content proof
 
 ### Fixed

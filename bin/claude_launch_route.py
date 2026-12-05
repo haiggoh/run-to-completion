@@ -37,7 +37,11 @@ from urllib.parse import urlparse
 CREDENTIAL_VARS = re.compile(r'^(ANTHROPIC_[A-Z0-9_]+|CLAUDE_CODE_USE_(VERTEX|BEDROCK|FOUNDRY)|CLAUDE_CODE_OAUTH_TOKEN|CLOUD_ML_REGION|VERTEX_REGION_[A-Z0-9_]+|OPENAI_[A-Z0-9_]+|AWS_(REGION|PROFILE|ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN))$')
 # A Claude ROUTE is set when any of these is non-empty — not only a token: a token-less local
 # proxy is just ANTHROPIC_BASE_URL, and dropping it would swap a $0 local lane for a paid one.
-ROUTE_VARS = re.compile(r'^(ANTHROPIC_[A-Z0-9_]+|CLAUDE_CODE_USE_(VERTEX|BEDROCK|FOUNDRY)|CLAUDE_CODE_OAUTH_TOKEN)$')
+# Credential-FREE ANTHROPIC_* labels (the model-menu ANTHROPIC_CUSTOM_MODEL_OPTION*) must NOT
+# count as a route: they made `--route auto` pick `inherit` over a learned launcher on shells
+# that carry the labels but no credentials (2026-12-05). CREDENTIAL_VARS above stays broad —
+# it decides what gets COPIED into the new window, and copying harmless labels along is fine.
+ROUTE_VARS = re.compile(r'^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|CLAUDE_CODE_USE_(VERTEX|BEDROCK|FOUNDRY)|CLAUDE_CODE_OAUTH_TOKEN)$')
 
 
 def has_route(env: dict[str, str]) -> bool:

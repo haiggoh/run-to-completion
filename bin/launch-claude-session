@@ -283,8 +283,9 @@ def resolve(a: argparse.Namespace, route: lr.Route, inherited: dict[str, str]) -
                 'or call this from inside the session whose route the window should use')
     if want == 'inherit':
         if not has_creds:
-            die('--route inherit: this shell has no Claude route variables to inherit (ANTHROPIC_*, '
-                'CLAUDE_CODE_USE_*, CLAUDE_CODE_OAUTH_TOKEN)')
+            die('--route inherit: this shell has no Claude route variables to inherit '
+                '(ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_BASE_URL / '
+                'CLAUDE_CODE_USE_* / CLAUDE_CODE_OAUTH_TOKEN)')
         return 'inherit', None
     if want == 'launcher':
         words = launcher_of(route, learned)

@@ -33,6 +33,7 @@ lcs() {
 	( for v in $(env | cut -d= -f1 | grep -E '^(ANTHROPIC_|CLAUDE_CODE_USE_|CLOUD_ML_REGION$|VERTEX_REGION_|OPENAI_|AWS_)'); do unset "$v"; done
 	  if [ "$cr" = yes ]; then export ANTHROPIC_AUTH_TOKEN="$SECRET" ANTHROPIC_BASE_URL=https://gw.example.test/v1; fi
 	  if [ "$cr" = url ]; then export ANTHROPIC_BASE_URL=http://localhost:4141; fi
+	  if [ "$cr" = labels ]; then export ANTHROPIC_CUSTOM_MODEL_OPTION=x ANTHROPIC_CUSTOM_MODEL_OPTION_NAME=y; fi
 	  LCS_TEST_ANCESTRY_JSON="$TMP/anc-$anc.json" LCS_TEST_LOGIN_CLEAN="$li" "$BIN" --cwd "$TMP/work" "$@" ) \
 		> "$TMP/$c.out" 2> "$TMP/$c.err"; echo $? > "$TMP/$c.rc"
 }
@@ -161,6 +162,15 @@ r=0; grep -qF '<0600 env file>' "$TMP/oenv.out" || r=1; check $r "outside a sess
 lcs url direct true url --dry-run
 r=0; grep -qF '<0600 env file>' "$TMP/url.out" && grep -q 'localhost:4141' "$TMP/url.out" || r=1
 check $r "a token-less base URL is inherited, not swapped for the login"
+rm -f "$LEARNED"; lcs lbl0 wrap false yes --route-info    # learn the gw launcher
+lcs lbl2 outside false labels --dry-run
+r=0; grep -qF 'gw agent claude' "$TMP/lbl2.out" && ! grep -q '^inherits:' "$TMP/lbl2.out" || r=1
+check $r "outside a session, labels but no credentials: auto uses the LEARNED launcher, not inherit"
+lcs lbl4 wrap false labels --dry-run
+r=0; grep -qF 'gw agent claude' "$TMP/lbl4.out" && ! grep -q '^inherits:' "$TMP/lbl4.out" || r=1
+check $r "inside a wrapper session with labels-only env: auto falls to the launcher, not a label-only inherit"
+lcs lbl3 outside true url --dry-run
+r=0; grep -qF '<0600 env file>' "$TMP/lbl3.out" || r=1; check $r "control: a real base URL is still inherited"
 CLAUDE_CONFIG_DIR="$CLAUDE_CONFIG_DIR" lcs cfg direct true no --dry-run
 r=0; grep -qF "export CLAUDE_CONFIG_DIR=" "$TMP/cfg.out" || r=1; check $r "CLAUDE_CONFIG_DIR is carried into the window"
 FB="$TMP/fakeclaude"; mkdir -p "$FB"; printf '#!/bin/sh\necho "{\\"loggedIn\\": true}"\n' > "$FB/claude"; chmod +x "$FB/claude"

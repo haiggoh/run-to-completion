@@ -62,6 +62,12 @@ r=0; has scr 'kind=wrapper' && has scr "launcher=$SCRIPT" || r=1; check $r "a sh
 fx shc "{\"ancestry\":[$SH,$CL,{\"pid\":35,\"comm\":\"/bin/zsh\",\"args\":[\"/bin/zsh\",\"-l\"]},$LOGIN],\"env\":$CREDS,\"logged_in_clean\":false}"; cls shc
 has shc 'kind=env'; check $? "an interactive shell with flags only is still direct"
 
+echo "== credential-free ANTHROPIC_* labels are not a route (2026-12-05) =="
+fx labels "{\"ancestry\":[$SH,$CL,$LOGIN],\"env\":{\"ANTHROPIC_CUSTOM_MODEL_OPTION\":\"x\",\"ANTHROPIC_CUSTOM_MODEL_OPTION_NAME\":\"y\"},\"logged_in_clean\":false}"; cls labels
+has labels 'kind=none'; check $? "model-menu labels only => none, not env (so a learned launcher can win)"
+fx labels2 "{\"ancestry\":[$SH,$CL,$LOGIN],\"env\":{\"ANTHROPIC_CUSTOM_MODEL_OPTION\":\"x\",\"ANTHROPIC_BASE_URL\":\"http://localhost:4142\"},\"logged_in_clean\":false}"; cls labels2
+r=0; has labels2 'kind=env' && has labels2 'lane=localhost:4142' || r=1; check $r "labels + a real base URL => env (control: the narrowing did not drop base URLs)"
+
 echo "== live collector (read-only, no output of argv) =="
 # Any real process tree has >= 2 ancestors; a ps header mis-parse once stopped the walk at 1
 # while every fixture above stayed green (2026-11-26).
