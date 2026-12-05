@@ -7,6 +7,8 @@ description: 'Use DURING an unattended run, once triage has produced a do-now pi
 
 This is the execution engine. Your goal is momentum: do not stop between items, and do not half-do anything. Momentum means not pausing to *report* or to ask about routine next steps — it does not mean skipping the confirmations described under "What autonomy does not relax" below. Those are the one class of stop that stays.
 
+At each item's start, re-read the run's **Do-not** lines whose **AT** names that item, and run their **DETECT** in the item's receipt.
+
 ## Wrap-and-switch
 
 The moment an item turns out to need user input, stop that item immediately. Move to the next Tier 1 item. Do not wait and do not idle: an unattended run has nobody to answer, so a question asked mid-run buys nothing and costs the rest of the queue. Carry the question to the closing wrap instead, where it becomes a gated-list entry the user can answer in one pass.

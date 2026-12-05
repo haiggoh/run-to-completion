@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-05 — Run premortem at autopilot kickoff
+
+### Added
+- **A run premortem at autopilot kickoff** (new Kickoff step 4, `skills/autopilot`): assume the user returns and the run **certainly failed** — harm, a false success, work silently skipped — and write 3–7 lines, each in the four-label form **DON'T** → **INSTEAD** → **DETECT** → **AT**, plus one false-success line, recorded where the run's goal lives. The checklist stays exactly three phases; the premortem is a kickoff step, not a fourth phase, and it asks the user nothing.
+- **`execute-unattended`**: one line at each item's start — re-read the run's Do-not lines whose **AT** names the item and run their **DETECT** in the item's receipt (the skill is already over the word budget, so a line, not prose).
+- **`close-out-the-run`**: the final wrap now lists the run's Do-not lines — each **DETECT** ran? fired? what was done.
+- Unattended runs are where a false success survives longest, because nobody is watching; premortem framing (failure certain) cuts overconfidence most (Veinott et al. 2010).
+
+### Tests
+- New `tests/test_run_premortem.py`: red-first pins on kickoff step 4 (labels, `certainly failed`, false-success line, recording), the three-phase checklist invariant, the execute-unattended line, and the close-out DETECT report. Mutation-checked: stripping the `**INSTEAD**` label from step 4 turns the pin RED (the first pin draft missed this because the step's own prose also contained the word "INSTEAD" — the needle is the bold label).
+
 ## [1.8.6] — 2026-12-05 — the version is checked against the tags origin has published, at the bump, the door and the tag
 
 ### Fixed
