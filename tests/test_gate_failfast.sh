@@ -75,7 +75,12 @@ STUB
 }
 
 echo "== config_fail_cancels_preflight: a failing suite cancels the running pre-flight =="
-mkrepo "$TMP/a" '{"tag_prefix":"v","test_cmd":"exit 1"}'
+# The tests gate waits for the pre-flight's pidfile before failing, so the cancel always
+# lands on a STARTED stub. A bare `exit 1` races the stub's scheduling under load: the
+# cancel arrives before the stub ran, and `gone` then reads "no pidfile" — a scheduler
+# race, not an orphan (flaked the 1.8.5 ship gate 2026-12-05 at load ~26; deterministic RED
+# with a delayed stub and the old test_cmd).
+mkrepo "$TMP/a" '{"tag_prefix":"v","test_cmd":"for i in $(seq 1 250); do [ -f \"$GATES_LOG/pf.pid\" ] && break; sleep 0.2; done; exit 1"}'
 preflight "$TMP/a" 'echo $$ > "$GATES_LOG/pf.pid"; exec sleep 300'
 timed_gate "$TMP/a" RTC_STALL_POLL=1 RTC_STALL_KILL_GRACE=1
 out=$(cat "$TMP/a/log/out")
