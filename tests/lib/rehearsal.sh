@@ -18,6 +18,12 @@ has() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "contains: $3" "$2" ;; esac;
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+# Hermetic git identity: with HOME pointed at a scratch dir, the ship's annotated tag has no
+# user.name/user.email and git REFUSES to auto-detect one when the host has no DNS domain
+# (hostname C702257 -> "C702257.(none)" => "Committer identity unknown", exit 128). Provide
+# the rig identity explicitly so rehearsals never depend on the machine's hostname resolution
+# (flaked the 1.8.5 ship gate 2026-12-05; deterministic RED without these, GREEN with).
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 # 1.6.0 hermeticity: the user-level defaults template must never come from the real HOME in a
 # test — each rig gets its own scratch plugin-data dir (tests/test_ship_defaults.sh overrides it
 # per case to exercise the template itself). The rig's rtc-ship.json pins
