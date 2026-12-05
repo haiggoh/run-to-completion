@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.8.3] — 2026-12-05 — the stall watchdog no longer mistakes a hung test's idle event loop for progress
+
+### Fixed
+- The gate stall watchdog counted ANY gain in the gate tree's CPU time (one centisecond) as
+  progress. A hung Textual/asyncio test keeps its event loop ticking at ~2% of one core (measured
+  1.83% for an animated widget), so the motion-pipeline 0.8.15 gate sat 2 h 52 min with no output
+  and the watchdog never fired. CPU now counts as progress only at `STALL_MIN_CPU_PCT` (10%) of one
+  core between samples, scaled by the real time between samples. A silent gate burning CPU and a
+  gate that prints while sleeping are still never stalls. A gate that is legitimately silent AND
+  near-idle for longer than the window needs a larger `stall_seconds`.
+- New cases in `tests/test_stall_detect.sh`: a ~2–5% trickle at 1 s polls and a ~5% trickle at 4 s
+  polls both end as 124 (the second pins the scaling: a fixed 10 cs floor passes the first and
+  fails it). Out-of-family QC: Gemini 3.8 Flash.
+
 ## [1.8.2] — 2026-12-04 — --bump-versions takes the title as the heading subtitle, never the previous entry's
 
 ### Fixed
