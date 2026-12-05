@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [1.8.4] — 2026-12-05 — a failed ship never rewrites the real branch; shipped branches leave origin only with a content proof
+
+### Fixed
+- **A failed ship no longer rewrites the branch you shipped.** The rebase onto the default branch
+  ran on the real branch BEFORE the gates, so a gate that then failed left it rebased (same
+  patches, new shas) and the next push of the same work was non-fast-forward (seen 3×,
+  2026-11-28/29). The rebase and every gate now run on a throwaway `rtc-gate/<branch>-<ts>`; the
+  real branch moves only after all gates pass, and any failure or INT/TERM restores it and deletes
+  the throwaway. A leftover `rtc-gate/` checkout is refused at the door. 1.7.13's rule is kept
+  inside the throwaway: a branch that already contains the default branch is not rebased at all.
+  Test: `tests/test_c1_failed_ship_branch.sh`.
+- **Shipped branches no longer pile up on origin.** After a rebased ship the branch's pushed commits
+  are reachable only from `origin/<branch>`, so the blind `git push --delete` was refused by
+  watch-your-step's git-level branch guard and the branch stayed behind. The cleanup now proves the
+  content first — ancestor, tree, or patch-id inside THIS ship's range (bounded by the pre-ship
+  default tip), or the tip's tree matching the tagged release — and only then deletes, through the
+  guard's documented `WYS_ALLOW_BRANCH_DELETE` exemption. With no proof the branch is kept and the
+  log says so loudly; the release itself still succeeds. Enumeration fails closed: a broken ref
+  can never "prove" a branch by producing an empty list. Test:
+  `tests/test_ship_cleanup_origin_branch.sh` (mutations: dropping the proof, the override, the
+  tagged-release proof or the fail-closed capture each turn a case red).
+- Merge of the two with 1.7.13 verified by mutation (`test_ship_rebase_contained.sh`: disabling the
+  contained check turns 8 of 20 red); out-of-family review of the merged block: StepFun Step 5
+  Preview, no defects.
+
 ## [1.8.3] — 2026-12-05 — the stall watchdog no longer mistakes a hung test's idle event loop for progress
 
 ### Fixed
