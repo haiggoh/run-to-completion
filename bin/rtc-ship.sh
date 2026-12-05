@@ -707,6 +707,7 @@ bump_versions() {  # bump_versions <version> [title] — rewrite EXACTLY the sur
   # exists to prevent — the 0.49.3 handoff even assumed --versions-only bumps.
   local v=$1 btitle=${2:-} top manifest changelog vfile roadmap
   top=$(resolve_top)
+  published_tag_check "$top" "$(cfg_get "tag_prefix" "")" "$v" || return 1   # before any write
   manifest=$(cfg_get "manifest" ".claude-plugin/plugin.json")
   changelog=$(cfg_get "changelog" "CHANGELOG.md")
   vfile=$(cfg_get "version_file" "")
@@ -984,6 +985,34 @@ print("\n".join(e["path"] for e in a if isinstance(e, dict) and e.get("path")))'
   fi
   rm -rf "$tmp"
   return "$bad"
+}
+
+# Tags are a SHARED namespace: concurrent sessions ship the same repo. Asked of ORIGIN, never of the
+# local tag list (a fetch only follows tags into fetched history), at every point that commits to a
+# version: --bump-versions, the door, and again right before `git tag` (another session can publish
+# while the gates run). Without it the non-atomic push lands the default branch and THEN rejects the
+# tag — merged, never tagged — and a version below the newest one shipped as a confusing older tag
+# (free-agents v0.64.3 vs v0.65.0, 2026-11-28; rtc v1.8.3, 2026-12-05).
+published_tag_check() {  # published_tag_check <repo> <prefix> <version> — 0 iff free and newest
+  local repo=$1 pfx=$2 v=$3 tags
+  git -C "$repo" remote get-url origin >/dev/null 2>&1 || return 0   # no origin: no shared namespace
+  tags=$(git -C "$repo" ls-remote --tags --refs origin 2>/dev/null) || {
+    echo "✖ could not list the tags origin has published — refusing ${pfx}${v} unchecked; fix the remote and re-run" >&2
+    return 1
+  }
+  printf '%s\n' "$tags" | python3 -c '
+import re, sys
+pfx, v = sys.argv[1], sys.argv[2]
+names = [l.split("refs/tags/", 1)[1] for l in sys.stdin.read().splitlines() if "refs/tags/" in l]
+if pfx + v in names:
+    print("✖ %s%s is already published on origin — another ship owns it; bump to the next version" % (pfx, v), file=sys.stderr)
+    sys.exit(1)
+semver = lambda s: tuple(map(int, s.split("."))) if re.fullmatch(r"\d+\.\d+\.\d+", s) else None
+pub = [(semver(n[len(pfx):]), n) for n in names if n.startswith(pfx) and semver(n[len(pfx):])]
+if pub and semver(v) and semver(v) < max(pub)[0]:
+    print("✖ %s%s is lower than the newest published tag %s — bump above it" % (pfx, v, max(pub)[1]), file=sys.stderr)
+    sys.exit(1)
+' "$pfx" "$v"
 }
 
 # ----------------------------------------------------------------------------------------------
@@ -1662,6 +1691,7 @@ if [ -n "$tree_v" ] && [ "$tree_v" != "$V" ]; then
   echo "✖ you asked to ship $V, but $door_manifest says $tree_v — fix the argument or bump the tree" >&2
   exit 1
 fi
+published_tag_check "$MAIN" "$PREFIX" "$V" || exit 1   # before any gate: seconds, not minutes
 door_changelog=$(cfg_get "changelog" "CHANGELOG.md")
 # Both door checks read the entry through bin/rtc_changelog.py, the ONE fence-aware scanner: a
 # `## x.y.z` inside a ``` / ~~~ fence is an example, and a grep counted it as the entry (false PASS,
@@ -1872,6 +1902,8 @@ if ! tag_gate "$MAIN" "$SHIP_REF"; then
   echo "✖ refusing to tag ${PREFIX}${V}: $SHIP_REF does not carry $V on every declared surface" >&2
   exit 1
 fi
+# Again, at the last moment before the tag: another session may have published while the gates ran.
+published_tag_check "$MAIN" "$PREFIX" "$V" || exit 1
 git tag -a "${PREFIX}${V}" -m "$(basename "$MAIN") $V — $TITLE
 
 $notes" "$SHIP_REF"
