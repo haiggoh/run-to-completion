@@ -817,21 +817,30 @@ PY
   # surfaces (free-agents' portable/ failed the gate after 0.70.1, 0.70.2 and 0.72.0's bumps).
   # Every bump passes here, so the regeneration cannot be forgotten; a present hook must run.
   local hook="$top/.rtc/post-bump.sh" hrc
-  if [ -e "$hook" ]; then
+  # -L too: a dangling symlink is a present-but-broken hook (-e follows the link and says "absent")
+  if [ -e "$hook" ] || [ -L "$hook" ]; then
     if [ ! -x "$hook" ]; then
-      echo "✖ .rtc/post-bump.sh exists but is not executable — chmod +x it or remove it" >&2
+      echo "✖ .rtc/post-bump.sh exists but is not executable (or is a broken link) — fix or remove it" >&2
       return 1
     fi
+    if ! cd "$top" 2>/dev/null; then
+      echo "✖ cannot enter $top to run .rtc/post-bump.sh" >&2
+      return 1
+    fi
+    cd - >/dev/null || true
     echo "  running .rtc/post-bump.sh (RTC_VERSION=$v)"
-    ( cd "$top" && RTC_VERSION="$v" "$hook" )
+    # relative after the cd: a relative $top (no-git fallback of resolve_top) must not resolve twice
+    ( cd "$top" && RTC_VERSION="$v" ./.rtc/post-bump.sh )
     hrc=$?
     if [ "$hrc" -ne 0 ]; then
       echo "✖ .rtc/post-bump.sh failed (rc=$hrc) — the bump is incomplete" >&2
       return 1
     fi
     echo "  post-bump hook changed:"
-    git -C "$top" status --porcelain | sed 's/^/    /'
+    # a listing is information: it must never turn a completed bump into a failure (pipefail)
+    { git -C "$top" status --porcelain 2>/dev/null || echo "(git status unavailable)"; } | sed 's/^/    /'
   fi
+  return 0
 }
 
 version_gate() {

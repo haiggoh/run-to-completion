@@ -56,5 +56,33 @@ rc=$?
 is "a non-executable hook fails the bump" "1" "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
 has "it says why" "$(cat "$D/bump.out")" "not executable"
 
+# 5. (QC 2026-12-06) the listing must never turn a successful bump into a failure: a hook that
+#    leaves the worktree without git (here it hides .git) made `git status | sed` the function's
+#    failing last pipeline under pipefail
+D="$TMP/pb-nogit"; rehearse "$D"
+mkdir -p "$D/wt/.rtc"
+printf '#!/usr/bin/env bash\nmv .git .git-hidden\n' > "$D/wt/.rtc/post-bump.sh"
+chmod +x "$D/wt/.rtc/post-bump.sh"
+"$ROOT/bin/rtc-ship.sh" --bump-versions "$D/wt" 0.3.0 >"$D/bump.out" 2>&1
+is "a passing hook + failing git listing still exits 0" "0" "$?"
+
+# 6. (QC) a dangling symlink is a PRESENT but broken hook: refused loudly, never skipped
+D="$TMP/pb-dangling"; rehearse "$D"
+mkdir -p "$D/wt/.rtc"
+ln -s "$D/wt/.rtc/nowhere.sh" "$D/wt/.rtc/post-bump.sh"
+"$ROOT/bin/rtc-ship.sh" --bump-versions "$D/wt" 0.3.0 >"$D/bump.out" 2>&1
+rc=$?
+is "a dangling hook symlink fails the bump" "1" "$([ "$rc" -ne 0 ] && echo 1 || echo 0)"
+
+# 7. (QC) relative <dir>: the hook runs from inside the worktree (regression guard — with git
+#    present resolve_top is absolute, so this was already green; the fix invokes ./.rtc/... after cd)
+D="$TMP/pb-rel"; rehearse "$D"
+mkdir -p "$D/wt/.rtc"
+printf '#!/usr/bin/env bash\npwd > hook-pwd.txt\n' > "$D/wt/.rtc/post-bump.sh"
+chmod +x "$D/wt/.rtc/post-bump.sh"
+( cd "$D" && "$ROOT/bin/rtc-ship.sh" --bump-versions wt 0.3.0 >"$D/bump.out" 2>&1 )
+is "relative <dir> bump exits 0" "0" "$?"
+is "the hook ran with cwd = the worktree" "$(cd -P "$D/wt" && pwd)" "$(cd -P "$(cat "$D/wt/hook-pwd.txt" 2>/dev/null || echo /nonexistent)" 2>/dev/null && pwd)"
+
 summary
 [ "$fail" -eq 0 ]
