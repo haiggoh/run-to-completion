@@ -272,6 +272,11 @@ produced a release that looked complete and was not:
 - **A stale asset fails the ship.** A version-bearing asset that does not carry the release
   version — last release's tarball left behind by a packaging step that did nothing — is refused
   instead of published. Version-free assets such as install scripts pass.
+- **The bump regenerates what embeds the version.** `--bump-versions` ends by running the repo's
+  optional `.rtc/post-bump.sh` (cwd = the worktree, `RTC_VERSION` set) and lists what it changed.
+  A generated copy that carries the version — free-agents' `portable/` — is rebuilt by the step
+  every release passes, instead of failing the gate minutes later (it did in 0.70.1, 0.70.2 and
+  0.72.0). A failing hook, or one present but not executable, fails the bump.
 - **A failing `.rtc/post-release.sh` fails the ship.** That hook is where a repo verifies the
   refresh it just performed; warning and continuing let a release whose installed copy is still the
   old version print "done — v1.2.3 is live".

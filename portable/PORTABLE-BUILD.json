@@ -112,11 +112,11 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "1b609a201e80ce99f9529ddc486572e613688645de7eedc5bc6420a8fb2625a7",
+    ".claude-plugin/plugin.json": "a690cd4717703820d8ed14bec82090c3577f0669dbf43b567460b1d58c04f5cc",
     "hooks/check-tag-visibility.py": "15fcb5fffbcf5563643edfa8b2f41c8f00006e2dd5a8960d3aa909ac1e39b6e3",
     "hooks/hooks.json": "c8934e1793d3f85e66ef7a45ccdc645f551421bd75384c2b33b28e723baf4588",
     "hooks/nudge.sh": "21e7399a8ff4424d78a1d481711a81184f9f7dc1817ce4fba25ee2e01cf08457",
-    "scripts/rtc-ship.sh": "ff93991ff6817800d1b0be6c4685bff0136ec3b10eeebedd7d15fafc234a4b6f",
+    "scripts/rtc-ship.sh": "1904c8e3899cd26d2c11a89737c63006839de999f0dcf55dd8197c593d88485c",
     "scripts/rtc_changelog.py": "9f48aa49ae1082c9d2a797d82211ecafc323d1610ea514467f84756d409d32aa",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
     "scripts/watch-until": "9945cfc773381e49322e1004eb1d396556d5481c4fd8eafef5a51400d1e4ea31",
@@ -125,13 +125,13 @@
     "skills/execute-unattended/SKILL.md": "db7705364316782247b936c831ea3625e0cc0133d19778c3f2796ee274ef0e68",
     "skills/run-to-completion/SKILL.md": "4e8ec36172b1e659427902d66c1b984d026be2733433d0c26457b3efb280d698",
     "skills/ship-config/SKILL.md": "4f2d39ffc6b50f8399e4591e10f1cb944a14b784a137b0685f355d7628914d71",
-    "skills/ship/SKILL.md": "c5a19dbd3a4ea23841d15f1858fbb9dcdd7ddc84e69fb7270dafe77aeac7c1da",
+    "skills/ship/SKILL.md": "5796a81b795d2244c76d4d037c0fe32af9803e5b9967fbac3a112d31d4b1cb95",
     "skills/terminal-handoff/SKILL.md": "0dbf7be9bb8e7aeae1465c63e224c68d881328041e3a67fc65e3395534f99f0e",
     "skills/triage-for-autonomy/SKILL.md": "ad8acd73bfe3018711658bbb9f710e253b41011ef654ba0b376c36315ea77790",
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "3edb5f9a4adf7dd2066812a32a08190ad240377b",
+  "source_commit": "7d980931fde94fc98f005735014ffc664301b192",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }

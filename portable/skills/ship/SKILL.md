@@ -50,7 +50,8 @@ the verdicts. It does not re-implement any loop step.
    has to be fixed first (a red gate, a dirty canonical checkout, a version-surface split).
 5. **Inspection modes first, when asked:** `--which-config` (what the repo resolves
    today), `--versions-only` / `--check-versions` (the gate alone, writes nothing),
-   `--bump-versions <dir> <version>` (rewrite only the declared surfaces). Offer these as
+   `--bump-versions <dir> <version>` (rewrite only the declared surfaces, then run the
+   repo's `.rtc/post-bump.sh` if present). Offer these as
    a first AskUserQuestion choice when the user says "check" rather than "ship".
 
 ## Rules that still apply

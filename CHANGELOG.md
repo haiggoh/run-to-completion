@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-12-06 — the bump regenerates what embeds the version
+
+### Added
+- **`.rtc/post-bump.sh` hook point** (`bin/rtc-ship.sh` `bump_versions()`): after every declared
+  surface is written, `--bump-versions` runs the repo's optional hook with cwd = the worktree and
+  `RTC_VERSION` set, then lists what it changed. A generated copy that embeds the version is
+  rebuilt by the one step every release passes. free-agents' `portable/` failed the ship gate
+  after the bump in 0.70.1, 0.70.2 and 0.72.0 because nothing regenerated it.
+- A failing hook fails the bump, naming the hook and its exit code. A hook file that is present
+  but not executable is refused loudly, never silently skipped. No hook means the old behaviour,
+  unchanged.
+- run-to-completion uses the hook itself: its `.rtc/post-bump.sh` rebuilds its own `portable/`.
+  This release's bump was the first real run (the bump regenerated 4 portable files, and
+  `build-portable.py --check` passes).
+
+### Tests
+- New `tests/test_post_bump_hook.sh` (10 checks: version and cwd seen by the hook, runs after the
+  manifest bump, changed files listed, failing and non-executable hooks fail the bump, no hook =
+  no change). It went RED before the code existed (7 of 10). The mutation "ignore the hook's exit
+  code" turns 2 checks RED.
+
 ## [1.9.0] — 2026-12-05 — Run premortem at autopilot kickoff
 
 ### Added

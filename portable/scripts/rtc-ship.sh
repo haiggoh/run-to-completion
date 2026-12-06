@@ -58,6 +58,9 @@
 #                    table, a crate's [[package]] block in Cargo.lock.
 #   .rtc/*.sh       COMMANDS only that repo has, run at named points if present and executable:
 #                     pre-flight.sh     extra gates, before anything else (a second venv's suite)
+#                     post-bump.sh      end of --bump-versions, cwd = worktree, RTC_VERSION set:
+#                                       regenerate files that embed the version (a generated copy);
+#                                       non-zero, or present but not executable, fails the bump
 #                     pre-package.sh    build the release assets
 #                     post-release.sh   after the release (a Homebrew tap trigger, say)
 #                   A repo with none of these is fully supported — hooks are opt-in by presence.
@@ -809,6 +812,25 @@ PY
   extras=$(cfg_get_raw "extra_version_surfaces" "")
   if [ -n "$extras" ] && [ "$extras" != '""' ]; then
     extra_surface "$top" "$extras" write "$v" || return 1
+  fi
+  # 1.10.0: the repo's optional post-bump hook regenerates files that EMBED the version but are not
+  # surfaces (free-agents' portable/ failed the gate after 0.70.1, 0.70.2 and 0.72.0's bumps).
+  # Every bump passes here, so the regeneration cannot be forgotten; a present hook must run.
+  local hook="$top/.rtc/post-bump.sh" hrc
+  if [ -e "$hook" ]; then
+    if [ ! -x "$hook" ]; then
+      echo "✖ .rtc/post-bump.sh exists but is not executable — chmod +x it or remove it" >&2
+      return 1
+    fi
+    echo "  running .rtc/post-bump.sh (RTC_VERSION=$v)"
+    ( cd "$top" && RTC_VERSION="$v" "$hook" )
+    hrc=$?
+    if [ "$hrc" -ne 0 ]; then
+      echo "✖ .rtc/post-bump.sh failed (rc=$hrc) — the bump is incomplete" >&2
+      return 1
+    fi
+    echo "  post-bump hook changed:"
+    git -C "$top" status --porcelain | sed 's/^/    /'
   fi
 }
 
