@@ -78,3 +78,4 @@ checks, baseline full suite in the background), then Task 1. Set the plan's `**S
 ## 6. Progress log (append one line per receipt: date, task, commit, gate line)
 
 - 2026-12-07 handoff written by the planning session; nothing executed.
+- 2026-12-07 Phase 0 + Task 1 in this commit: baseline full suite (52 files) EXIT:0; policy keys landed — tests/test_ship_policy_keys.sh 16/16 PASS (was 4/16 RED before the fix), test_ship_defaults.sh 19/19 PASS, unknown flag exits 2 verified.

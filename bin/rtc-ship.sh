@@ -25,6 +25,9 @@
 #                   the previous entry's, 2026-11-29) and the section body keeps the placeholder
 #                   the door refuses to publish until real notes are written (2026-11-16)
 #   rtc-ship.sh --which-config                print the config this repo would use and exit
+#   rtc-ship.sh --policy-missing               print the ship-policy keys the repo's rtc-ship.json
+#                   has not set (template values do not count) and exit — ship-config onboarding
+#                   asks exactly these, once
 #   rtc-ship.sh --tag-gate <worktree-dir> <ref> <version>   assert the COMMITTED tree at <ref>
 #                   carries <version> on every declared surface — the ship runs this after the
 #                   rebase and again right before tagging (2026-11-28 broken-tag lesson)
@@ -48,6 +51,12 @@
 #                   branches (reaping is the default).
 #                   "require_default_branch_checkout": true (RECOMMENDED) refuses to ship unless the
 #                   canonical checkout is clean on the default branch; unset, the ship goes around it.
+#                   Ship policy (design 2026-12-07), also legal in the user-level defaults template:
+#                   "release_mode": branch-backup|dev-push|pre-release|full-ship (default full-ship),
+#                   "release_marks": tags-and-releases|tags|none (default tags-and-releases),
+#                   "found_lint": umbrella|fix (default umbrella). An invalid value exits 2 naming
+#                   the key — never falls through to a default; pre-release + "none" exits 2
+#                   (a pre-release needs a tag).
 #                   "extra_version_surfaces": [...] — extra files whose version token the gate reads
 #                   AND --bump-versions writes through ONE shared resolver (bin/rtc_version_surface.py):
 #                   {"path": <rel>, "kind": "json"|"toml-package"|"cargo-lock",
@@ -484,7 +493,7 @@ cfg_get() {  # cfg_get <key> [default] — one scalar out of rtc-ship.json, laye
 # rtc-ship.json value always wins, and "extends": false opts a repo out entirely. POLICY keys are
 # machine/behaviour preferences; a REPO-specific key (paths, names, branches) inside the template
 # is a loud config error, exit 2 — the template can never impose one repo's paths on another.
-POLICY_KEYS="require_default_branch_checkout reap stall_seconds stall_retries test_workers"
+POLICY_KEYS="require_default_branch_checkout reap stall_seconds stall_retries test_workers release_mode release_marks found_lint"
 defaults_file() {  # the template path, PURE resolver — the set-but-missing override check lives
                    # in the READ path (cfg_resolve), not here: ensure_defaults_template must be
                    # able to resolve a path whose file does not exist yet (it is about to create it)
@@ -593,6 +602,79 @@ try:
 except Exception:
     v = None
 print(json.dumps(v) if v is not None else default)
+PY
+}
+
+# --- ship policy keys (design 2026-12-07): release_mode / release_marks / found_lint -----------
+# POLICY keys like the ones above: legal in the repo's rtc-ship.json AND in the defaults template,
+# repo wins. Unlike the mechanical keys they carry a built-in default, so the ship works on a repo
+# that never onboarded — but an invalid value anywhere exits 2, never falls through, and
+# --policy-missing tells ship-config which questions the repo still has to answer.
+policy_validate() {  # every resolved policy value is legal, and the combination is legal
+  local top dfile
+  top=$(resolve_top); dfile=$(defaults_file)
+  if [ -n "${RTC_DEFAULTS_FILE:-}" ] && [ ! -f "$dfile" ]; then
+    echo "✖ RTC_DEFAULTS_FILE is set to $dfile but the file is missing — fix the override or unset it" >&2
+    exit 2
+  fi
+  RTC_CFG_FILE="$top/rtc-ship.json" DEFAULTS_FILE="$dfile" python3 - <<'PY' || exit 2
+import json, os, sys
+ALLOWED = {
+    "release_mode": ["branch-backup", "dev-push", "pre-release", "full-ship"],
+    "release_marks": ["tags-and-releases", "tags", "none"],
+    "found_lint": ["umbrella", "fix"],
+}
+def load(p):
+    try:
+        return json.load(open(p))
+    except Exception:
+        return {}
+repo = load(os.environ["RTC_CFG_FILE"])
+extends = repo.get("extends") is not False
+df = os.environ["DEFAULTS_FILE"]
+tmpl = load(df) if (extends and os.path.isfile(df)) else {}
+vals = {}
+for k, allowed in ALLOWED.items():
+    if k in repo:
+        v, src = repo[k], "rtc-ship.json"
+    elif k in tmpl:
+        v, src = tmpl[k], "defaults template %s" % df
+    else:
+        continue
+    if v not in allowed:
+        sys.exit("✖ %s: \"%s\": '%s' is not one of %s" % (src, k, v, ", ".join(allowed)))
+    vals[k] = v
+if vals.get("release_mode") == "pre-release" and vals.get("release_marks") == "none":
+    sys.exit('✖ pre-release needs a tag — release_marks "none" is invalid with release_mode "pre-release"')
+PY
+}
+
+policy_get() {  # policy_get <key> — resolved value, built-in default when neither file sets it
+  local key=$1
+  policy_validate
+  case $key in
+    release_mode)   cfg_get "$key" "full-ship" ;;
+    release_marks)  cfg_get "$key" "tags-and-releases" ;;
+    found_lint)     cfg_get "$key" "umbrella" ;;
+    *) echo "✖ policy_get: unknown policy key $key" >&2; exit 2 ;;
+  esac
+}
+
+policy_missing() {  # policy keys absent from the REPO's rtc-ship.json — template values do not count
+  local top
+  top=$(resolve_top)
+  policy_validate
+  RTC_CFG_FILE="$top/rtc-ship.json" python3 - <<'PY'
+import json, os
+try:
+    repo = json.load(open(os.environ["RTC_CFG_FILE"]))
+except Exception:
+    repo = {}
+if not isinstance(repo, dict):
+    repo = {}
+for k in ("release_mode", "release_marks", "found_lint"):
+    if k not in repo:
+        print(k)
 PY
 }
 
@@ -1543,9 +1625,15 @@ case "${1:-}" in
   --check-versions) ;;
   --bump-versions) ;;
   --tag-gate) ;;
+  --policy-missing)
+    ensure_defaults_template
+    validate_defaults_template
+    policy_missing
+    exit 0 ;;
   --which-config)
     ensure_defaults_template
     validate_defaults_template
+    policy_validate
     git rev-parse --show-toplevel
     cfg_get "tag_prefix" "(none)"
     echo "default_branch: $(resolve_default_branch "$(git rev-parse --show-toplevel)")"
@@ -1562,6 +1650,7 @@ esac
 if [ "$1" = --test-only ]; then
   [ $# -eq 2 ] || { usage >&2; exit 2; }
   cd "$2"
+  policy_validate
   # FAIL, do not warn. A gate that reports a mismatch and exits 0 trains the operator to believe
   # the ground is covered — that is exactly how a decorative check survives.
   if ! version_gate; then echo "✖ version surfaces disagree — see above. Ship will refuse." >&2; exit 1; fi
@@ -1570,6 +1659,7 @@ fi
 if [ "$1" = --bump-versions ]; then
   { [ $# -eq 3 ] || [ $# -eq 4 ]; } || { usage >&2; exit 2; }
   cd "$2"
+  policy_validate
   V=$3
   BTITLE=${4:-}
   if ! printf '%s' "$V" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -1582,6 +1672,7 @@ fi
 if [ "$1" = --versions-only ] || [ "$1" = --check-versions ]; then
   [ $# -eq 2 ] || { usage >&2; exit 2; }
   cd "$2"
+  policy_validate
   # The version gate ALONE — fast enough to run before every commit, and the only part a
   # hand-rolled ship reliably skips. CHECK-ONLY: writes nothing (pinned by test_rtc_ship.sh).
   if ! version_gate; then echo "✖ version surfaces disagree" >&2; exit 1; fi
@@ -1594,6 +1685,7 @@ if [ "$1" = --tag-gate ]; then
   # hand-rolled ship can run the same check at its own tag step.
   [ $# -eq 4 ] || { usage >&2; exit 2; }
   cd "$2" 2>/dev/null || { echo "✖ --tag-gate: no such directory: $2" >&2; exit 2; }
+  policy_validate
   V=$4
   if ! printf '%s' "$V" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
     echo "✖ --tag-gate: version '$V' is not a plain X.Y.Z — nothing checked" >&2
@@ -1634,6 +1726,7 @@ fi
 # keys must fail the ship at the door, not surface as a mystery value mid-loop.
 ensure_defaults_template
 validate_defaults_template
+policy_validate
 # -z, not -n: `[ -n "$out" ] || { dirty }` declares a CLEAN tree dirty and refuses every valid ship.
 [ -z "$(git status --porcelain)" ] || { echo "✖ $WT is dirty" >&2; exit 1; }
 BR=$(git branch --show-current)
