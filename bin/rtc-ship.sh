@@ -1746,6 +1746,13 @@ case "$MODE" in
 esac
 # The release marks decide what a release leaves behind when the run gets that far.
 MARKS=$(policy_get release_marks)
+# The combination check in policy_validate sees only the CONFIGURED mode; a --mode override must
+# be checked against the marks too (M1 QC finding: --mode pre-release + release_marks none was
+# not rejected).
+if [ "$MODE" = pre-release ] && [ "$MARKS" = none ]; then
+  echo "✖ pre-release needs a tag — release_marks \"none\" is invalid with release_mode \"pre-release\"" >&2
+  exit 2
+fi
 # Only the COMMITTED .rtc/HOLD holds a release (design 2026-12-07): an uncommitted one warns so the
 # user is not misled, and it alone does not dirty the tree — every other change still refuses below.
 if [ -n "$(git status --porcelain -- .rtc/HOLD)" ]; then

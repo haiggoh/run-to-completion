@@ -55,6 +55,12 @@ is "  gh release create never ran" "0" "$(grep -c 'gh release create' "$D/calls"
 has "  confirm-live still prints VISIBLE" "$(cat "$D/out")" "VISIBLE"
 has "  the phase line says no tag" "$(cat "$D/out")" "no tag (release_marks: none)"
 
+echo "== no release_marks key: the built-in default tags-and-releases runs a release (M1) =="
+D="$TMP/k4"; rehearse "$D"
+is "exit 0" "0" "$(ship "$D" 0.2.0 'second')"
+is "  gh release create ran (default marks publish a release)" "1" "$(grep -c 'gh release create' "$D/calls" 2>/dev/null || true)"
+is "  the tag exists" "v0.2.0" "$(git -C "$D/origin.git" tag -l)"
+
 echo "== release_marks tags-and-releases: today's loop, unchanged =="
 D="$TMP/k3"; rehearse "$D"; set_marks "$D" tags-and-releases
 is "exit 0" "0" "$(ship "$D" 0.2.0 'second')"

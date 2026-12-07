@@ -108,6 +108,35 @@ git -C "$D/wt" remote remove origin
 is "exit 2" "2" "$(ship "$D" --mode dev-push)"
 has "  the message names the remedy" "$(cat "$D/out")" "no remote: choose local-only or add a private remote"
 
+echo "== --mode pre-release + configured release_marks none is rejected at the door (M1) =="
+D="$TMP/m12"; rehearse "$D"
+python3 - "$D/wt/rtc-ship.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["release_marks"] = "none"
+json.dump(d, open(p, "w"))
+PY
+( cd "$D/wt" && git commit -qam 'config: no marks' )
+MAIN_BEFORE=$(git -C "$D/origin.git" rev-parse refs/heads/main)
+is "exit 2" "2" "$(ship "$D" --mode pre-release 0.2.0 'second')"
+has "  the message says why" "$(cat "$D/out")" "pre-release needs a tag"
+is "  the default branch is unchanged" "$MAIN_BEFORE" "$(git -C "$D/origin.git" rev-parse refs/heads/main)"
+is "  no tag" "" "$(git -C "$D/origin.git" tag -l)"
+is "  the branch was NOT pushed (door fires before the backup push)" "1" "$(git -C "$D/origin.git" rev-parse -q --verify refs/heads/feat/ship >/dev/null 2>&1 && echo 0 || echo 1)"
+
+echo "== an invalid policy value in a real ship exits 2 at the door, before any push (M1) =="
+D="$TMP/m13"; rehearse "$D"
+python3 - "$D/wt/rtc-ship.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["release_mode"] = "nightly"
+json.dump(d, open(p, "w"))
+PY
+( cd "$D/wt" && git commit -qam 'config: nightly' )
+MAIN_BEFORE=$(git -C "$D/origin.git" rev-parse refs/heads/main)
+is "exit 2" "2" "$(ship "$D" 0.2.0 'second')"
+has "  the error names key and value" "$(cat "$D/out")" '"release_mode": '"'"'nightly'"'"' is not one of'
+is "  the default branch is unchanged" "$MAIN_BEFORE" "$(git -C "$D/origin.git" rev-parse refs/heads/main)"
+is "  the branch was NOT pushed" "1" "$(git -C "$D/origin.git" rev-parse -q --verify refs/heads/feat/ship >/dev/null 2>&1 && echo 0 || echo 1)"
+
 echo "== a committed HOLD refuses dev-push and pre-release, but branch-backup is allowed =="
 D="$TMP/m9"; rehearse "$D"; add_hold "$D"
 MAIN_BEFORE=$(git -C "$D/origin.git" rev-parse refs/heads/main)
