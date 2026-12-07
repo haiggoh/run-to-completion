@@ -120,6 +120,27 @@ keys (except local-only). Later runs read them and skip those questions.
 - `close-out-the-run` reads the hold and reports the branch as "held for release approval",
   never as "pushed but never landed".
 
+#### Lifting a hold — at the END of a run, gated on a release-shaped dogfood (user, 2026-12-07)
+
+A branch held across sessions needs a final human check before release, so a hold is never
+lifted at the start of a run — the run starts by announcing it (one line) and works as Branch
+backup.
+
+- **Release-shaped dogfood gate (every route):** a hold can be lifted only after a dogfood of
+  what WOULD be released, built the same way as the planned release asset (the repo's own
+  packaging: `.rtc/pre-package.sh`, the declared `assets`, the plugin/package as an installer
+  would receive it) and exercised against real state — not eyeballing code, not the test suite
+  alone. The dogfood leaves a receipt naming the branch HEAD commit it ran on.
+- **Attended run:** at the END, once that dogfood passes, the run may offer to lift the hold
+  (performed through `ship-config`), and on the user's yes continue into the repo's mode.
+- **Autopilot:** never asks, never lifts. It pushes without releasing. In the wrap it gives a
+  RECOMMENDATION — lift or keep the hold — based on the progress made, citing the dogfood receipt
+  (it may run the release-shaped dogfood unattended: building and exercising locally publishes
+  nothing). The lift itself waits for the user.
+- My call — the barrier: `ship-config`'s lift step refuses without a passing receipt for the
+  branch's CURRENT HEAD; a commit after the dogfood makes the receipt stale and the lift refuses
+  until it is re-run.
+
 ### Bugs found along the way
 
 | Finding | Handling |
@@ -189,6 +210,6 @@ template, `tests/`, CHANGELOG and version surfaces.
   queue together. A repo first met mid-run (nobody to ask) runs as Branch backup and gets a G1
   gate "onboard this repo" — nothing ships on a guess.
 - **Held branch under a deeper mode** — user decision: the run announces the hold in one line
-  ("held for release approval — running as Branch backup") and NEVER offers to lift it. Lifting
-  is only a deliberate, separate `ship-config` call, so no habitual run-start click can release a
-  held feature.
+  ("held for release approval — running as Branch backup") and never offers to lift it at the
+  START. Revised by the user the same day: lifting may be offered at the END of an attended run,
+  only after a release-shaped dogfood passes; autopilot only recommends — see "Lifting a hold".
