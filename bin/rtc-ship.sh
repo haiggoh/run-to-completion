@@ -1727,8 +1727,16 @@ fi
 ensure_defaults_template
 validate_defaults_template
 policy_validate
+# Only the COMMITTED .rtc/HOLD holds a release (design 2026-12-07): an uncommitted one warns so the
+# user is not misled, and it alone does not dirty the tree — every other change still refuses below.
+if [ -n "$(git status --porcelain -- .rtc/HOLD)" ]; then
+  phase "⚠ uncommitted .rtc/HOLD — only the committed file holds; commit it or remove it"
+fi
 # -z, not -n: `[ -n "$out" ] || { dirty }` declares a CLEAN tree dirty and refuses every valid ship.
-[ -z "$(git status --porcelain)" ] || { echo "✖ $WT is dirty" >&2; exit 1; }
+# Lines for the uncommitted .rtc/HOLD are filtered first (see the warning above); || true keeps
+# grep -v's rc=1-on-empty from mattering — the test below reads the string, not the exit code.
+dirty=$(git status --porcelain -uall | grep -v ' .rtc/HOLD$' || true)
+[ -z "$dirty" ] || { echo "✖ $WT is dirty" >&2; exit 1; }
 BR=$(git branch --show-current)
 # 1.4.2: a worktree left on a DETACHED HEAD (what a finished `git rebase` leaves behind when the
 # branch was not checked out) made BR empty, and the merge then died mid-loop with git's
@@ -1872,6 +1880,14 @@ gate_fail() {  # gate_fail <rc> — restore the real branch, drop the throwaway,
   gate_restore
   exit "$rc"
 }
+hold_check() {  # hold_check <ref> — refuse when the COMMITTED tree at <ref> carries .rtc/HOLD
+  local ref=$1 reason
+  git cat-file -e "$ref:.rtc/HOLD" 2>/dev/null || return 0
+  reason=$(git show "$ref:.rtc/HOLD" 2>/dev/null)
+  reason=${reason%%$'\n'*}   # first line only — the reason, not the held-since/lift lines
+  echo "✖ $BR is HELD for release approval: $reason — lift it with ship-config (needs a release-shaped dogfood)" >&2
+  return 1
+}
 trap 'gate_restore; exit 130' INT TERM
 git checkout -q -B "$GATE_BR" 2>/dev/null || { echo "✖ could not create the throwaway gate branch $GATE_BR" >&2; exit 2; }
 # 1.7.13: a branch that already CONTAINS the default branch (it took main in by a MERGE, the rule
@@ -1885,6 +1901,11 @@ if git merge-base --is-ancestor "origin/$DEFAULT_BRANCH" HEAD; then
 elif ! git rebase -q "origin/$DEFAULT_BRANCH" >"$SHIP_LOG_DIR/rebase.log" 2>&1; then
   echo "✖ rebase onto origin/$DEFAULT_BRANCH failed — resolve it in $WT, then re-run:" >&2
   sed 's/^/      /' "$SHIP_LOG_DIR/rebase.log" | tail -n 15 >&2
+  gate_fail 1
+fi
+# A HELD branch must never reach the merge: check the COMMITTED tree on the throwaway gate branch —
+# exactly the tree every merging mode would merge — ONCE, here, before the first gate.
+if ! hold_check "$GATE_BR"; then
   gate_fail 1
 fi
 # --- the committed branch must still carry $V after the rebase ----------------------------------

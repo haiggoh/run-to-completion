@@ -79,3 +79,4 @@ checks, baseline full suite in the background), then Task 1. Set the plan's `**S
 
 - 2026-12-07 handoff written by the planning session; nothing executed.
 - 2026-12-07 Phase 0 + Task 1 in this commit: baseline full suite (52 files) EXIT:0; policy keys landed — tests/test_ship_policy_keys.sh 16/16 PASS (was 4/16 RED before the fix), test_ship_defaults.sh 19/19 PASS, unknown flag exits 2 verified.
+- 2026-12-07 Task 2 in this commit: hold_check on the gate branch refuses a committed .rtc/HOLD before any gate; uncommitted HOLD warns and does not block. tests/test_ship_hold.sh 9/9 PASS (was 0/9 RED); mutation (call removed, anchor count 1) → 6 RED → restored → 9/9. Door/rehearsal suites still green (28/28, 19/19). Mode-specific hold cases deferred to Task 3's suite where --mode exists.
