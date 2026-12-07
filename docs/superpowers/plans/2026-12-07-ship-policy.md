@@ -69,7 +69,7 @@ Each task carries a tag. Tasks 1–5 change the publish path of a 2,282-line scr
 tag, release) → `cloud:publish-path` (checkable: the diff touches `git push`/`git tag`/`gh
 release` lines; expires once those tasks land). Tasks 6–7 are skill prose that encodes the
 user's decisions → `cloud:spec-encoding` for the numbered steps, `free:dispatch` for the
-wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every milestone QC →
+wording cross-check. Task 8's README/CHANGELOG draft → `free:dispatch` (returns text; the integrator applies it). Every milestone QC →
 `free:dispatch`.
 
 ---
@@ -317,7 +317,7 @@ wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every m
 
 **▶ QC milestone M3 (after Task 7).**
 
-### Task 8: Nudge, README, CHANGELOG, version  `free:session` (draft) → reviewed here
+### Task 8: Nudge, README, CHANGELOG, version  `free:dispatch` (draft text, pattern D) → applied here
 
 🚫 D5 applies.
 
@@ -443,11 +443,43 @@ itself through the installed flow) and Step 5's quoted dogfood lines.
 - `Playbook-portable-repos.md` — no machine path in shipped files: the receipt lives under
   `git rev-parse --git-common-dir`, never a `~/…` literal (test_skills Case B guards skills).
 
+## Delegated steps (item 11)
+
+Integrator = this session (owns `docs/ship-policy-design`, merges nothing from anyone else,
+writes every file). All delegates are **pattern D, read-only**: a stateless dispatch with its
+inputs attached, returning a report or draft text; none writes to the tree.
+
+| Step | Delegate (resolved at launch via `free-agent-tool.py --list`, announced first) | Pattern | Check |
+|---|---|---|---|
+| QC M1–M4 | out-of-family free dispatch, `avoid_family` omitted | D | each finding verified against the file; a "no issues" verdict counts only if the SAME call also caught the planted positive (below) |
+| Task 6 wording cross-check | free dispatch | D | each "missing/contradicted" claim checked against the spec section it names |
+| Task 8 README/CHANGELOG draft | free dispatch | D | integrator applies the text, then the README word-diff + `test_nudge.sh` |
+
+- **Planted positive:** every QC payload carries one known defect in a COPY of an attached test
+  (e.g. Task 2's refusal assertion removed); a report that misses it is re-dispatched to the
+  next route, never accepted.
+- **Payload hygiene:** run `redact-secret.py --scan-only` (audit-loose-ends) on each payload
+  file before sending; payloads carry repo files and the spec only — never env, argv or keys.
+- **DETECT per call:** `git status --porcelain` identical before and after.
+- **Shared runtime:** rehearsal suites each use their own `mktemp` dir and file:// origin
+  (per-agent scratch); the canonical checkout, the plugin refresh and the real origin are owned
+  by the integrator alone, and only in Task 9.
+- **Fallback:** a failed dispatch falls over to the next route (the tool does this); a killed
+  background dispatch is resumed with `free-agent-tool.py --resume <run-dir>` (always launch with
+  `--background <run-dir>`), never re-run in parallel.
+- **Attribution:** delegates write no commits; the close-out names the model per row.
+
 ## Final delivery questions (answer in the closing receipt)
 
 Implemented vs planned? Which receipts ran (quote each `EXIT:` line)? Was user work preserved
 (no other repo's config touched)? Did the run stop at the Task 9 boundary until the user
-answered? Did every D-line's DETECT run, and did any fire?
+answered? Did every D-line's DETECT run, and did any fire? Which agent did each delegated step (model +
+route per row of the Delegated steps table), and how was its work checked?
+
+End of life (lasting-plans `plan-end-of-life.md`): this plan ships inside the 1.11.0 merge with
+Status `in-progress`. After Task 9's receipts, flip Status to `completed` on a short-lived
+`docs/plan-ship-policy-complete` branch and push it; the USER fast-forward merges it (the
+executor never merges it); then remove its worktree and delete the remote branch.
 
 Closing step, after Task 9's receipts:
 `lasting-plans complete "docs/superpowers/plans/2026-12-07-ship-policy.md"`
