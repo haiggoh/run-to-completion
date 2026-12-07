@@ -1744,6 +1744,8 @@ case "$MODE" in
   *) echo "✖ invalid release mode '$MODE' — not one of branch-backup, dev-push, pre-release, full-ship" >&2
      exit 2 ;;
 esac
+# The release marks decide what a release leaves behind when the run gets that far.
+MARKS=$(policy_get release_marks)
 # Only the COMMITTED .rtc/HOLD holds a release (design 2026-12-07): an uncommitted one warns so the
 # user is not misled, and it alone does not dirty the tree — every other change still refuses below.
 if [ -n "$(git status --porcelain -- .rtc/HOLD)" ]; then
@@ -2120,6 +2122,18 @@ if [ "$MODE" = dev-push ]; then
   fi
   phase "merged, pushed — no tag (release_mode: dev-push)"
 else
+if [ "$MARKS" = none ]; then
+  # release_marks none: no tag at all — skip tag_gate, published_tag_check and git tag; push the
+  # default branch only. Confirm-live below still runs: published_surface reads the DEFAULT
+  # BRANCH's manifest, so it needs no tag.
+  if [ "$SHIP_REF" = "$DEFAULT_BRANCH" ]; then
+    git push -q origin "$DEFAULT_BRANCH" || { echo "✖ push refused" >&2; exit 1; }
+  else
+    git push -q origin "$BR:refs/heads/$DEFAULT_BRANCH" || { echo "✖ push refused" >&2; exit 1; }
+    git fetch -q origin "$DEFAULT_BRANCH:$DEFAULT_BRANCH" 2>/dev/null || true
+  fi
+  phase "merged, pushed — no tag (release_marks: none)"
+else
 if ! tag_gate "$MAIN" "$SHIP_REF"; then
   echo "✖ refusing to tag ${PREFIX}${V}: $SHIP_REF does not carry $V on every declared surface" >&2
   exit 1
@@ -2138,6 +2152,7 @@ else
   git fetch -q origin "$DEFAULT_BRANCH:$DEFAULT_BRANCH" 2>/dev/null || true
 fi
 phase "🚢 merged, tagged ${PREFIX}${V}, pushed"
+fi   # end of release_marks none / tagging
 fi   # end of the dev-push / release-mode tag block
 
 # --- the tag must be VISIBLE, not merely pushed ------------------------------------------------
@@ -2232,7 +2247,7 @@ elif [ "${RTC_TAG_VISIBILITY:-1}" = 1 ]; then
   while :; do
     got=$(published_version)
     if [ "$got" = "$EXPECT_V" ]; then
-      if [ "$MODE" = dev-push ]; then
+      if [ "$MODE" = dev-push ] || [ "$MARKS" = none ]; then
         phase "published surface declares $EXPECT_V — VISIBLE to installers"
       else
         phase "🚢 tag ${PREFIX}${V} is VISIBLE to installers"
@@ -2266,6 +2281,11 @@ if [ "$MODE" = pre-release ]; then GH_RELEASE_FLAGS=(--prerelease --latest=false
 if [ "$MODE" = dev-push ]; then
   RELEASE_DENIED=1
   phase "⛔ release skipped — release_mode: dev-push (merged and pushed; no tag, no release)"
+fi
+if [ "$MODE" != dev-push ] && [ "$MARKS" != tags-and-releases ]; then
+  # release_marks tags/none take the SAME skip path LA_GH_RELEASE_DENIED takes, announced with the cause.
+  RELEASE_DENIED=1
+  phase "⛔ release skipped — release_marks: $MARKS"
 fi
 if [ "${LA_GH_RELEASE_DENIED:-0}" = 1 ]; then
   RELEASE_DENIED=1
@@ -2480,6 +2500,12 @@ finale="${PREFIX}${V} is live"
 if [ "$MODE" = dev-push ]; then
   finale="merged and pushed to $DEFAULT_BRANCH — no tag, no release (release_mode: dev-push)"
 elif [ "$RELEASE_DENIED" = 1 ]; then
-  finale="${PREFIX}${V} merged, tagged and pushed; GitHub release skipped (LA_GH_RELEASE_DENIED=1)"
+  if [ "${LA_GH_RELEASE_DENIED:-0}" = 1 ]; then
+    finale="${PREFIX}${V} merged, tagged and pushed; GitHub release skipped (LA_GH_RELEASE_DENIED=1)"
+  elif [ "$MARKS" = none ]; then
+    finale="${PREFIX}${V} merged and pushed; no tag, no release (release_marks: none)"
+  else
+    finale="${PREFIX}${V} merged, tagged and pushed; GitHub release skipped (release_marks: $MARKS)"
+  fi
 fi
 phase "🏃🚢 done — $finale"
