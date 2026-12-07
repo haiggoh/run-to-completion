@@ -172,3 +172,23 @@ earlier release), and whose fix would hold up urgent release work under budget p
 `skills/close-out-the-run` (plus `execute-unattended`, which restates the depth rule at line 154),
 `bin/rtc-ship.sh` (modes, marks, hold refusal), `hooks/nudge.sh`, `README.md`, the defaults
 template, `tests/`, CHANGELOG and version surfaces.
+
+## Resolved after the builder check (2026-12-07)
+
+- **Push first, in every mode except local-only.** The branch push is the floor and happens
+  BEFORE the gates; merge, tag and release then require green. A red gate in Dev push /
+  Pre-release / Full ship leaves the work pushed on its branch, never local. (From the
+  conversation.)
+- **Release marks change the steps, not just labels.** Full ship + tags-only = tag, no release
+  page, then refresh + dogfood. Full ship + none = merge → refresh → dogfood, confirm-live via the
+  default branch's manifest. The ship pipeline is built from conditional steps. (From the
+  conversation.)
+- **Existing `rtc-ship.json` without the new keys** — my call: onboarding asks ONLY the missing
+  policy keys, once; it never silently applies defaults nobody chose.
+- **Autopilot and unconfigured repos** — my call: the up-front pass onboards every repo in the
+  queue together. A repo first met mid-run (nobody to ask) runs as Branch backup and gets a G1
+  gate "onboard this repo" — nothing ships on a guess.
+- **Held branch under a deeper mode** — user decision: the run announces the hold in one line
+  ("held for release approval — running as Branch backup") and NEVER offers to lift it. Lifting
+  is only a deliberate, separate `ship-config` call, so no habitual run-start click can release a
+  held feature.
