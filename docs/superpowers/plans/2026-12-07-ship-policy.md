@@ -4,6 +4,13 @@
 > plan task-by-task (NATIVE: the executor does every task itself, then one final whole-branch
 > review). Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status:** draft
+
+> **Lasting Plans:** when every task below is done, set the Status line to `completed` by running `lasting-plans complete "<this file>"` as the closing step.
+
+**Highest granted boundary:** edit, commit and UNFORCED push of `docs/ship-policy-design`.
+Merge, tag, release and plugin refresh need the user's separate yes at Task 9 Step 3.
+
 **Goal:** Replace the one-shot shipping-depth cut-offs with per-repo release modes and marks
 remembered in `rtc-ship.json`, add an enforced release hold lifted only after a release-shaped
 dogfood, and give every run one rule for bugs found along the way.
@@ -99,6 +106,8 @@ wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every m
 
 ### Task 2: Hold refusal at the merge  `cloud:publish-path`
 
+🚫 D2 applies (rehearsal rig only).
+
 **Files:**
 - Modify: `bin/rtc-ship.sh` — ONE call, right after the rebase on the throwaway gate branch and
   before the first gate (~line 1795): that tree is exactly what gets merged, and every merging
@@ -126,6 +135,8 @@ wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every m
 - [ ] **Step 5:** commit `feat(hold): refuse to merge a held branch`
 
 ### Task 3: Modes + the backup push floor  `cloud:publish-path`
+
+🚫 D1, D2 apply (never a forced push; rehearsal rig only).
 
 **Files:**
 - Modify: `bin/rtc-ship.sh` — argument pre-pass (next to `--no-reap`, line ~1528), usage
@@ -165,6 +176,8 @@ wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every m
 
 ### Task 4: Release marks  `cloud:publish-path`
 
+🚫 D2 applies.
+
 **Files:**
 - Modify: `bin/rtc-ship.sh` — the tag block (~line 1944) and the release block (the existing
   `LA_GH_RELEASE_DENIED` skip branch, ~line 2070)
@@ -194,6 +207,8 @@ wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every m
 **▶ QC milestone M1 (after Task 4)** — see Quality-control milestones.
 
 ### Task 5: Hold set / dogfood receipt / lift  `cloud:publish-path`
+
+🚫 D1, D2 apply.
 
 **Files:**
 - Modify: `bin/rtc-ship.sh` — three new modes + `hold_check` extension
@@ -239,6 +254,8 @@ wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every m
 
 ### Task 6: `ship-config` — shared policy reference, onboarding, hold flows  `cloud:spec-encoding` + `free:dispatch` (wording cross-check)
 
+🚫 D4, D5 apply.
+
 **Files:**
 - Create: `skills/ship-config/references/policy.md` — the ONE home of: the 5 release modes
   (local-only included, with its never-remembered rule and WHY), the 3 marks with their
@@ -272,6 +289,8 @@ wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every m
 
 ### Task 7: The run skills point at the policy  `cloud:spec-encoding`
 
+🚫 D4, D5 apply.
+
 **Files (Modify):**
 - `skills/run-to-completion/SKILL.md:21` — step 1's depth sentence → "detect config
   (`--policy-missing`) → ship-config Onboard first; offer the repo's mode first; announce any
@@ -300,6 +319,8 @@ wording cross-check. Task 8's README/CHANGELOG draft → `free:session`. Every m
 
 ### Task 8: Nudge, README, CHANGELOG, version  `free:session` (draft) → reviewed here
 
+🚫 D5 applies.
+
 **Files:** `hooks/nudge.sh:24` (replace the depth list with "the repo's release mode —
 branch backup / dev push / pre-release / full ship — see ship-config", keep everything else),
 `README.md:179-185` (same, link the policy reference), `CHANGELOG.md` (1.11.0 entry),
@@ -311,6 +332,8 @@ version surfaces via `bin/rtc-ship.sh --bump-versions <wt> 1.11.0 "<title>"`.
 - [ ] **Step 5:** commit `release(1.11.0): per-repo release modes, holds, found-bug rules`
 
 ### Task 9: Ship + dogfood  `cloud:publish-path`
+
+🚫 D2, D3, D6, D7 apply.
 
 - [ ] **Step 1:** Phase 0 checks: `git fetch`, `git ls-remote origin 'refs/tags/v1.11*'` empty,
   origin/main unchanged since the branch base (else merge it in — never rebase the pushed branch).
@@ -344,3 +367,87 @@ Also run `superpowers:verification-before-completion` at each.
 
 Receipt per milestone: model + route, the verdict table, each mutation with its RED line, the
 final green line.
+
+## Authority matrix
+
+| Operation | Authority |
+|---|---|
+| Edit, commit, run tests in the worktree `~/ClaudeWorkspace/.wt/rtc-ship-policy-design` | allowed now |
+| Unforced push of `docs/ship-policy-design` | allowed now (the user's push-always floor) |
+| `free:dispatch` QC / cross-checks | allowed now |
+| Writing the open-items store (umbrella bullets, deferrals) | allowed via its CLI only, never the JSON |
+| Merge to `main`, tag `v1.11.0`, GitHub release, plugin refresh | **separate user yes at Task 9 Step 3** — ask ONE question: "Ship run-to-completion 1.11.0? Full suite green (<log line>), M4 receipt clean. Options: full ship · dev push (merge only) · branch backup only" — then STOP until answered |
+| Writing `rtc-ship.json` in ANY other repo (free-agents, motion-pipeline, …) | prohibited — onboarding those is the user's later choice |
+| Force push, moving a tag, deleting branches beyond rtc-ship's own reap | prohibited |
+
+## Phase 0 — forced preflight (read-only, before Task 1)
+
+1. Write three sentences linking Task 1 to the outcome (installed 1.11.0 onboards a repo,
+   refuses a held merge, and asks the new bug questions).
+2. Confirm: `git -C <wt> branch --show-current` = `docs/ship-policy-design`; `git status
+   --porcelain` empty; `git fetch && git log -1 origin/main` = the branch base or note the move;
+   `grep '"version"' .claude-plugin/plugin.json` = 1.10.0; `command -v parallel python3 gh`.
+3. Baseline: full suite in the background (`parallel --will-cite -j 12 bash ::: tests/test_*.sh
+   > "$L" 2>&1; rc=$?; echo EXIT:$rc >> "$L"; exit $rc`) — record the pass/fail count. A
+   pre-existing failure is fixed or reported to the user BEFORE Task 1 (no known errors).
+
+## 🚫 Do-not list (inversion pass)
+
+Assumed failure a week later: "1.11.0 shipped, every test green, and it still ships held
+branches / asks the old depth question / force-pushed someone's branch."
+
+- **D1 DON'T** add `-f`/`--force`/`--force-with-lease` to any push (backup, set-hold, lift) →
+  **INSTEAD** unforced push, refused ⇒ report → **DETECT** Task 3's diverged case (origin sha
+  unchanged) + `git diff origin/main -- bin/rtc-ship.sh | grep -E '^\+.*push.*(-f|--force)'` empty
+  → **AT** Tasks 3, 5.
+- **D2 DON'T** run tests or dogfoods against the real GitHub origin or the installed plugin cache
+  → **INSTEAD** `tests/lib/rehearsal.sh` (file:// origin, stubbed gh writing `calls`), a `mktemp
+  -d` scratch repo in Task 9 → **DETECT** every new test sources `rehearsal.sh`; the Task 9 scratch
+  repo's `git remote get-url origin` starts with `file://` → **AT** Tasks 2–5, 9.
+- **D3 DON'T** edit the installed copy to make the Task 9 dogfood pass → **INSTEAD** fix the
+  source, bump, re-ship → **DETECT** installed version read back = 1.11.0 and the installed
+  `bin/rtc-ship.sh` byte-equal to `git show v1.11.0:bin/rtc-ship.sh` → **AT** Task 9.
+- **D4 DON'T** satisfy a skill assertion with the phrase anywhere in the file → **INSTEAD** key it
+  on the numbered step → **DETECT** a mutation per assertion goes RED → **AT** Tasks 6, 7.
+- **D5 DON'T** restate the mode table outside `policy.md` → **INSTEAD** link it → **DETECT**
+  `grep -rl '| Branch backup |' skills hooks README.md` prints only policy.md → **AT** Tasks 6–8.
+- **D6 DON'T** ship with `RTC_SKIP_TESTS=1` or hand-run gates → **INSTEAD** let rtc-ship run them
+  (`--test-only` to pre-stamp) → **DETECT** the ship log has the gate phase lines → **AT** Task 9.
+- **D7 DON'T** merge/tag/release before the Task 9 question is answered → **INSTEAD** ask and
+  stop → **DETECT** the Task 9 receipt quotes the user's answer → **AT** Task 9.
+
+**Plan-level false success:** all suites green, but the INSTALLED 1.11.0 never onboards a real
+repo or still offers the old depth list. Ruled out by Task 9 Step 2 (onboarding run-to-completion
+itself through the installed flow) and Step 5's quoted dogfood lines.
+
+## Adversarial review
+
+- Hold check placed at the door only → a later code path merges without it → held branch ships →
+  one call on the gate-branch HEAD every merge passes → Task 2 mutation RED.
+- Receipt keyed on branch name only → a stale dogfood approves new code → lift on unverified
+  work → receipt carries HEAD sha, lift compares → Task 5 stale case.
+- Marks `none` reuses tag-dependent visibility code → loop waits forever / false "VISIBLE" →
+  `published_surface` reads the default-branch manifest → Task 4 `none` case asserts VISIBLE.
+- A background test run piped to `tail` → exit 0 over red → `rc=$?; echo EXIT:$rc; exit $rc`
+  pattern → read the `EXIT:` line in every receipt.
+- One entry point updated (ship skill) while nudge/README keep the old list → mixed guidance →
+  D5 grep + Task 8 nudge test.
+
+## Playbooks applied
+
+- `Playbook-milestone-qc-offload-test-proof.md` (mandatory) — the QC milestones section above.
+- `Workflow — Feature Branches, Git Checkpoints, and Safe Work Preservation.md` — worktree
+  branch, a commit per task, unforced push after each task (the push-always floor).
+- `Playbook-split-monolithic-test-suites.md` — one new test file per task, so the parallel
+  runner keeps its spread.
+- `Playbook-portable-repos.md` — no machine path in shipped files: the receipt lives under
+  `git rev-parse --git-common-dir`, never a `~/…` literal (test_skills Case B guards skills).
+
+## Final delivery questions (answer in the closing receipt)
+
+Implemented vs planned? Which receipts ran (quote each `EXIT:` line)? Was user work preserved
+(no other repo's config touched)? Did the run stop at the Task 9 boundary until the user
+answered? Did every D-line's DETECT run, and did any fire?
+
+Closing step, after Task 9's receipts:
+`lasting-plans complete "docs/superpowers/plans/2026-12-07-ship-policy.md"`
