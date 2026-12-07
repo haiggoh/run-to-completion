@@ -1,0 +1,80 @@
+# Handoff — ship policy 1.11.0 (free executor)
+
+## 1. Why this exists
+
+The paid session that brainstormed, designed and planned this work (2026-12-07, Opus 5.5 on the
+paid gateway) is handing over because the daily paid budget is nearly spent. **No paid executor:**
+every step, including QC reviews, runs on free lanes. Nothing failed; nothing needs re-diagnosing.
+
+## 2. State (all on branch `docs/ship-policy-design`, pushed)
+
+Worktree: `~/ClaudeWorkspace/.wt/rtc-ship-policy-design` (repo: run-to-completion, base
+`origin/main` = `e5b79cf`, version 1.10.0).
+
+| Commit | Delivered |
+|---|---|
+| `2635376` | design doc, first draft |
+| `a671824` | builder-check resolutions (push floor first, marks, onboarding, holds) |
+| `581ff42` | hold lifts at END of run, gated on a release-shaped dogfood |
+| `fbea469` | implementation plan, 9 tasks |
+| `a756ad8` | plan: airtight layer (authority, Phase 0, Do-not list) |
+| `1f03453` | plan: delegated steps + end-of-life |
+
+- Design (approved by the user): `docs/superpowers/specs/2026-12-07-ship-policy-and-found-bugs-design.md`
+- Plan: `docs/superpowers/plans/2026-12-07-ship-policy.md` — **no task started.** Phase 0 not run.
+- Gates: not run on this branch yet (Phase 0 runs the baseline).
+- Deferred items: none.
+- **Shipping depth: undecided** — decided at Task 9 per standing rule 3 below.
+
+## 3. The goal, verbatim (the user's words, 2026-12-07)
+
+> run to completion should not only ask for shipping depth but more importantly: should bugs found
+> along the way be deferred as an open task or folded in as a fix? with maybe a third compromise
+> setting that defers pre-existing linter complaints but always addresses actual bugs that could
+> cause issues. and for the shipping depth I would also like to adjust the options that are offered.
+
+Everything the user decided after that is recorded in the design doc's "Decided by the user" and
+"Resolved after the builder check" sections. **Those sections and the plan are the spec.**
+
+## 4. Standing rules (adopt for the whole session)
+
+1. Autonomous: decide and record instead of asking; stop only for forks that cannot be weighed.
+2. Work only in `~/ClaudeWorkspace/.wt/rtc-ship-policy-design`. Never switch the branch of the
+   canonical checkout `~/ClaudeWorkspace/run-to-completion` (tooling resolves through it); Task 9
+   only `cd`s there to launch the ship.
+3. Commit milestones staged **by path** (never `git add -A`), with the RUNNING model's co-author
+   trailer (look it up in memory `commit-attribution-by-model`, below the Claude line), and push
+   (unforced). **Shipping depth, first match wins:** (a) this doc states a depth → adopt it, never
+   re-ask; (b) `LA_GH_RELEASE_DENIED=1` → ship through the tag, rtc-ship skips the release itself;
+   (c) otherwise, at Task 9 Step 3, ask ONCE as plain text plus a push notification (never
+   AskUserQuestion), start a 5-minute `run_in_background` timer and end the turn; no answer when
+   it fires → the full loop (merge, tag, release, refresh, dogfood). Record the decided depth in §2.
+   This replaces the plan's "STOP until answered" for Task 9 Step 3.
+4. TDD every change (fails for the right reason, then passes); mutation-check each new guard
+   (count the anchor first: `grep -c` must print 1); never weaken a test to get green.
+5. Review each QC milestone (M1–M4 in the plan) with an independent dispatch
+   (`~/ClaudeWorkspace/free-agents/bin/free-agent-tool.py --background <run-dir>`), planted
+   positive included, and check every finding against the real code: reviewers hallucinate.
+6. Resolve model and roster facts when you need them (`free-agent-tool.py --list`,
+   `remote-session.sh --list`), never from memory or this doc.
+7. Never run `remote-session.sh --stop`, never start another remote session, never kill anything
+   on ports 4141–4190: one of them is the proxy you run on.
+8. Record progress in §6 of this doc at each receipt/gate, in the same commit as the work.
+9. You ARE the successor. Continue this handoff directly; never launch another session to pass it on.
+10. **No paid fallback.** If every free route for a QC dispatch fails, record "QC not run: <attempts>"
+    in §6 and continue; never set `paid_fallback_allowed`, never use the Agent tool.
+11. Full rehearsal suites take 2–4 min each: always `run_in_background`, end with
+    `rc=$?; echo EXIT:$rc; exit $rc`, and read the log's `EXIT:` line — never the notice.
+12. Task 9 Step 2 (onboarding run-to-completion itself): ask per rule 3(c); no answer → write
+    `release_mode: full-ship`, `release_marks: tags-and-releases`, `found_lint: umbrella`.
+13. Do-not lines D1–D7 in the plan are hard rules; each task repeats the ones that apply.
+
+## 5. Next action
+
+Run **Phase 0** of `docs/superpowers/plans/2026-12-07-ship-policy.md` (three sentences, read-only
+checks, baseline full suite in the background), then Task 1. Set the plan's `**Status:**` to
+`in-progress` in your first commit.
+
+## 6. Progress log (append one line per receipt: date, task, commit, gate line)
+
+- 2026-12-07 handoff written by the planning session; nothing executed.
