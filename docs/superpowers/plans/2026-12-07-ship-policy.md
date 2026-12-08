@@ -4,7 +4,7 @@
 > plan task-by-task (NATIVE: the executor does every task itself, then one final whole-branch
 > review). Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** in-progress
+**Status:** completed
 
 > **Lasting Plans:** when every task below is done, set the Status line to `completed` by running `lasting-plans complete "<this file>"` as the closing step.
 
