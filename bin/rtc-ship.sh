@@ -822,10 +822,18 @@ ALLOWED = {
     "found_lint": ["umbrella", "fix"],
 }
 def load(p):
-    try:
-        return json.load(open(p))
-    except Exception:
+    # Every route calls policy_validate at top level, so THIS is where an unparseable config must
+    # stop the run: the other readers run inside $(…) and would ship on defaults (waypoint
+    # rtc-ship-unparseable-rtc-ship). A MISSING file stays legal.
+    if not os.path.exists(p):
         return {}
+    try:
+        d = json.load(open(p))
+    except Exception as e:
+        sys.exit("✖ %s is not valid JSON: %s — fix it; a broken config never ships on defaults" % (p, e))
+    if not isinstance(d, dict):
+        sys.exit("✖ %s must be a JSON object" % p)
+    return d
 repo = load(os.environ["RTC_CFG_FILE"])
 extends = repo.get("extends") is not False
 df = os.environ["DEFAULTS_FILE"]

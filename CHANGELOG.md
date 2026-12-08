@@ -7,7 +7,7 @@
 ### Added
 - **Opt-in floor gates in `bin/rtc-ship.sh`**: `rtc-ship.json` keys `python_floor` (`"3.9"`) and
   `shell_floor` (`"3.2"`), each with a `<key>_test_cmd` defaulting to `test_cmd`. The gate runs
-  serially right after the tests gate through the same `gate_once` / fail-fast path, labelled
+  serially after the tests gate passed, through the same `gate_once` / fail-fast path, labelled
   `python floor (3.9)` / `shell floor (bash 3.2)`, with a shim dir putting the floor interpreter
   first on PATH (`python3`/`python` or `bash`/`sh`) and `RTC_FLOOR_PYTHON` / `RTC_FLOOR_SHELL`
   exported. Unset key = gate off.
@@ -23,8 +23,20 @@
   `/bin/bash` 3.2 in the gate (the shim matters here — brew's bash 5.3 is first on PATH).
 - Docs: the `--help` header (keys + env), `README.md` ("Floor gates"), `skills/ship-config/SKILL.md`.
 
+### Fixed
+- **An unparseable `rtc-ship.json` no longer ships on defaults** (waypoint
+  `rtc-ship-unparseable-rtc-ship`, found by the 1.11.0 M1 QC): every reader read a parse error as
+  `{}`, so a typo'd config ran with the built-in `release_mode` full-ship. `policy_validate` — the
+  one check every mode calls at top level — now exits 2 naming the file and the parse error, or
+  "must be a JSON object"; a MISSING file stays legal. New `tests/test_cfg_malformed.sh` (14
+  checks: broken and array configs on `--test-only`, `--which-config`, `--policy-missing`; absent
+  file still works) — RED on the old reader (9 failures).
+- Floor gates (M2 QC): in a pytest repo (no `test_cmd`) the floor ran BEFORE the pytest gate; it
+  now runs after it and only when it passed. A declared floor with neither `<kind>_floor_test_cmd`
+  nor `test_cmd` ran an EMPTY command and passed vacuously; it now exits 2 naming the key.
+
 ### Tests
-- New `tests/test_python_floor_gate.sh` (35 checks): off-when-unset, pass, fail,
+- New `tests/test_python_floor_gate.sh` (44 checks): off-when-unset, pass, fail,
   missing-interpreter-fails with the hint, bad/wrong-version override exit 2, the PATH shim
   (python3 and bash resolve into the shim dir, `RTC_FLOOR_PYTHON`/`RTC_FLOOR_SHELL` exported,
   stub marker printed), `declare -A` RED under the real `/bin/bash` 3.2 with `echo ok` GREEN,
