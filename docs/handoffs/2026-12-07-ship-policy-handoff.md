@@ -24,7 +24,7 @@ Worktree: `~/ClaudeWorkspace/.wt/rtc-ship-policy-design` (repo: run-to-completio
 - Plan: `docs/superpowers/plans/2026-12-07-ship-policy.md` — **no task started.** Phase 0 not run.
 - Gates: not run on this branch yet (Phase 0 runs the baseline).
 - Deferred items: none.
-- **Shipping depth: undecided** — decided at Task 9 per standing rule 3 below.
+- **Shipping depth: FULL LOOP (merge, tag v1.11.0, release, refresh, dogfood)** — decided at Task 9 per rule 3(c): asked once in plain text at 03:10, 5-minute timer bglveyzmm fired with no answer at 03:15 → full loop. Onboarding of this repo itself (rule 12, no answer) → release_mode: full-ship, release_marks: tags-and-releases, found_lint: umbrella written to rtc-ship.json.
 
 ## 3. The goal, verbatim (the user's words, 2026-12-07)
 
