@@ -33,6 +33,12 @@
 #                   the worktree (no version/title args); pre-release / full-ship take today's
 #                   three — pre-release passes --prerelease --latest=false to gh release create.
 #                   Every mode pushes the branch to origin FIRST, unforced, before any gate.
+#   rtc-ship.sh --set-hold <worktree-dir> "<reason>"        commit .rtc/HOLD and push the branch
+#                   (refused on the default branch, exit 2)
+#   rtc-ship.sh --record-dogfood <worktree-dir> <evidence>  write the dogfood receipt into the git
+#                   dir (never committed); runs .rtc/pre-package.sh when present
+#   rtc-ship.sh --lift-hold <worktree-dir>                  lift only with a receipt for the CURRENT
+#                   HEAD; the lift commit carries the Rtc-Dogfood-Receipt trailer
 #   rtc-ship.sh --tag-gate <worktree-dir> <ref> <version>   assert the COMMITTED tree at <ref>
 #                   carries <version> on every declared surface — the ship runs this after the
 #                   rebase and again right before tagging (2026-11-28 broken-tag lesson)
@@ -681,6 +687,94 @@ for k in ("release_mode", "release_marks", "found_lint"):
     if k not in repo:
         print(k)
 PY
+}
+
+# --- hold operations (design 2026-12-07): set / record-dogfood / lift, all via ship-config ------
+hold_op_prelude() {  # hold_op_prelude <wt> — cd, worktree + canonical checks, policy validation; sets WT BR
+  WT=$1
+  cd "$WT" 2>/dev/null || { echo "✖ no such directory: $WT" >&2; exit 2; }
+  WT=$(pwd)
+  [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] || { echo "✖ $WT is not inside a git work tree" >&2; exit 2; }
+  local gd cgd
+  gd=$(git rev-parse --absolute-git-dir 2>/dev/null) || { echo "✖ $WT is not inside a git work tree" >&2; exit 2; }
+  cgd=$(git rev-parse --git-common-dir 2>/dev/null) || exit 2
+  cgd=$(cd "$cgd" 2>/dev/null && pwd -P) || exit 2
+  if [ "$gd" = "$cgd" ]; then
+    echo "✖ $WT is the canonical checkout — run hold operations from a linked worktree" >&2; exit 2
+  fi
+  ensure_defaults_template; validate_defaults_template; policy_validate
+  BR=$(git branch --show-current)
+  [ -n "$BR" ] || { echo "✖ $WT is on a detached HEAD — create a branch first" >&2; exit 2; }
+}
+dogfood_receipt() {  # dogfood_receipt <branch> — receipt path in the shared git dir (never committed)
+  printf '%s/rtc/dogfood/%s.receipt\n' "$(git rev-parse --git-common-dir)" "$(printf '%s' "$1" | sed 's#/#__#g')"
+}
+cmd_set_hold() {  # --set-hold <wt> "<reason>" — commit .rtc/HOLD, backup-push the branch
+  hold_op_prelude "$1"
+  local reason=$2 def
+  def=$(resolve_default_branch "$WT")
+  if [ "$BR" = "$def" ]; then
+    echo "✖ a hold belongs to a feature branch, not the default branch ($def)" >&2; exit 2
+  fi
+  git remote get-url origin >/dev/null 2>&1 \
+    || { echo "✖ no remote: choose local-only or add a private remote" >&2; exit 2; }
+  [ -z "$(git status --porcelain -uall)" ] || { echo "✖ $WT is dirty — commit or set aside first" >&2; exit 1; }
+  mkdir -p .rtc
+  printf '%s\nheld-since: %s\nlift: ship-config only, after a release-shaped dogfood\n' "$reason" "$(date +%F)" > .rtc/HOLD
+  git add .rtc/HOLD
+  git commit -q -m "chore(hold): hold $BR for release approval" || { echo "✖ could not commit .rtc/HOLD" >&2; exit 1; }
+  if ! git push -q origin "$BR"; then
+    echo "✖ backup push refused (origin/$BR diverged) — the hold IS committed locally; resolve it, never force" >&2
+    exit 1
+  fi
+  phase "held $BR for release approval (.rtc/HOLD committed and pushed) — lift via ship-config after a release-shaped dogfood"
+}
+cmd_record_dogfood() {  # --record-dogfood <wt> <evidence-file> — receipt naming the CURRENT HEAD
+  hold_op_prelude "$1"
+  local ev=$2 ev_abs head built rf h
+  { [ -f "$ev" ] && [ -s "$ev" ]; } || { echo "✖ evidence file missing or empty: $ev" >&2; exit 1; }
+  [ -z "$(git status --porcelain -uall)" ] || { echo "✖ $WT is dirty — the receipt must name a clean tree" >&2; exit 1; }
+  ev_abs=$(cd "$(dirname "$ev")" && pwd)/$(basename "$ev")
+  built="plain checkout"
+  if [ -x .rtc/pre-package.sh ]; then
+    ./.rtc/pre-package.sh || { echo "✖ .rtc/pre-package.sh failed — no receipt written" >&2; exit 1; }
+    built="pre-package"
+  fi
+  head=$(git rev-parse HEAD)
+  rf=$(dogfood_receipt "$BR")
+  mkdir -p "$(dirname "$rf")"
+  h=$(shasum -a 256 "$ev_abs" 2>/dev/null || sha256sum "$ev_abs"); h=${h%% *}
+  { printf 'commit %s\n' "$head"
+    printf 'date %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf 'built: %s\n' "$built"
+    printf 'evidence: %s\n' "$ev_abs"
+    printf 'sha256 %s\n' "$h"
+  } > "$rf"
+  phase "dogfood receipt: $rf (commit $head, built: $built)"
+}
+cmd_lift_hold() {  # --lift-hold <wt> — remove .rtc/HOLD only with a CURRENT-HEAD receipt
+  hold_op_prelude "$1"
+  git cat-file -e HEAD:.rtc/HOLD 2>/dev/null \
+    || { echo "✖ $BR carries no committed .rtc/HOLD — nothing to lift" >&2; exit 1; }
+  [ -z "$(git status --porcelain -uall)" ] || { echo "✖ $WT is dirty — commit or set aside first" >&2; exit 1; }
+  git remote get-url origin >/dev/null 2>&1 \
+    || { echo "✖ no remote: choose local-only or add a private remote" >&2; exit 2; }
+  local rf rcommit head
+  rf=$(dogfood_receipt "$BR")
+  [ -f "$rf" ] || { echo "✖ no dogfood receipt for $BR — run --record-dogfood <wt> <evidence> after a release-shaped dogfood first" >&2; exit 1; }
+  rcommit=$(sed -n 's/^commit //p' "$rf"); rcommit=${rcommit%%$'\n'*}
+  head=$(git rev-parse HEAD)
+  if [ "$rcommit" != "$head" ]; then
+    echo "✖ dogfood receipt is for $rcommit, HEAD is $head — re-run the dogfood" >&2; exit 1
+  fi
+  git rm -q .rtc/HOLD
+  git commit -q -m "chore(hold): lift $BR after a release-shaped dogfood" -m "Rtc-Dogfood-Receipt: $rcommit" \
+    || { echo "✖ could not commit the lift" >&2; exit 1; }
+  if ! git push -q origin "$BR"; then
+    echo "✖ backup push refused (origin/$BR diverged) — the lift IS committed locally; resolve it, never force" >&2
+    exit 1
+  fi
+  phase "hold lifted on $BR (receipt $rcommit) — the next ship merges normally"
 }
 
 # ----------------------------------------------------------------------------------------------
@@ -1635,6 +1729,9 @@ case "${1:-}" in
   --check-versions) ;;
   --bump-versions) ;;
   --tag-gate) ;;
+  --set-hold) ;;
+  --record-dogfood) ;;
+  --lift-hold) ;;
   --policy-missing)
     ensure_defaults_template
     validate_defaults_template
@@ -1657,6 +1754,18 @@ case "${1:-}" in
   -*) echo "rtc-ship.sh: unrecognised option $1" >&2; usage >&2; exit 2 ;;
 esac
 
+if [ "$1" = --set-hold ]; then
+  [ $# -eq 3 ] || { usage >&2; exit 2; }
+  cmd_set_hold "$2" "$3"; exit $?
+fi
+if [ "$1" = --record-dogfood ]; then
+  [ $# -eq 3 ] || { usage >&2; exit 2; }
+  cmd_record_dogfood "$2" "$3"; exit $?
+fi
+if [ "$1" = --lift-hold ]; then
+  [ $# -eq 2 ] || { usage >&2; exit 2; }
+  cmd_lift_hold "$2"; exit $?
+fi
 if [ "$1" = --test-only ]; then
   [ $# -eq 2 ] || { usage >&2; exit 2; }
   cd "$2"
@@ -1945,13 +2054,32 @@ gate_fail() {  # gate_fail <rc> — restore the real branch, drop the throwaway,
   gate_restore
   exit "$rc"
 }
-hold_check() {  # hold_check <ref> — refuse when the COMMITTED tree at <ref> carries .rtc/HOLD
-  local ref=$1 reason
-  git cat-file -e "$ref:.rtc/HOLD" 2>/dev/null || return 0
-  reason=$(git show "$ref:.rtc/HOLD" 2>/dev/null)
-  reason=${reason%%$'\n'*}   # first line only — the reason, not the held-since/lift lines
-  echo "✖ $BR is HELD for release approval: $reason — lift it with ship-config (needs a release-shaped dogfood)" >&2
-  return 1
+hold_check() {  # hold_check <ref> — refuse a held branch; also refuse a hand-removed HOLD
+  local ref=$1 reason del trailer rcommit parent
+  if git cat-file -e "$ref:.rtc/HOLD" 2>/dev/null; then
+    reason=$(git show "$ref:.rtc/HOLD" 2>/dev/null)
+    reason=${reason%%$'\n'*}   # first line only — the reason, not the held-since/lift lines
+    echo "✖ $BR is HELD for release approval: $reason — lift it with ship-config (needs a release-shaped dogfood)" >&2
+    return 1
+  fi
+  # A commit in origin/<default>..<ref> that DELETED .rtc/HOLD must be the receipted lift commit
+  # (Rtc-Dogfood-Receipt trailer present, receipt commit as its parent); anything else is a hand
+  # removal and refuses the merge.
+  for del in $(git log --diff-filter=D --format=%H "origin/$DEFAULT_BRANCH..$ref" -- .rtc/HOLD); do
+    trailer=$(git log -1 --format=%B "$del" | grep -F 'Rtc-Dogfood-Receipt:' || true)
+    if [ -z "$trailer" ]; then
+      echo "✖ .rtc/HOLD was removed by hand — lift holds with ship-config (--lift-hold)" >&2
+      return 1
+    fi
+    rcommit=${trailer#*Rtc-Dogfood-Receipt: }; rcommit=${rcommit%%$'\n'*}
+    rcommit=$(printf '%s' "$rcommit" | tr -d '[:space:]')
+    parent=$(git rev-parse "$del^" 2>/dev/null || true)
+    if [ "$parent" != "$rcommit" ]; then
+      echo "✖ .rtc/HOLD was removed by hand — lift holds with ship-config (--lift-hold)" >&2
+      return 1
+    fi
+  done
+  return 0
 }
 trap 'gate_restore; exit 130' INT TERM
 git checkout -q -B "$GATE_BR" 2>/dev/null || { echo "✖ could not create the throwaway gate branch $GATE_BR" >&2; exit 2; }
