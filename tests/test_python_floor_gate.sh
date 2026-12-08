@@ -171,5 +171,32 @@ mkrepo "$TMP/sskip" '{"tag_prefix":"v","test_cmd":"true","shell_floor":"3.2"}'
 is "RTC_SHELL_FLOOR=0: rc 0" "0" "$(gate "$TMP/sskip" RTC_SHELL_FLOOR=0)"
 has "  SKIPPED line" "$(out "$TMP/sskip")" "shell floor: SKIPPED by RTC_SHELL_FLOOR=0"
 
+echo "== pytest repos + skip values (M2 QC 2026-12-08) =="
+mkfakepytest() {  # mkfakepytest <repo> <rc> — the gate prefers $HOME/.local/bin/pytest; HOME=<repo>
+  mkdir -p "$1/.local/bin"
+  printf '#!/bin/sh\necho "pytest-main-ran"\n[ %s = 0 ] && echo "1 passed" || echo "1 failed"\nexit %s\n' "$2" "$2" > "$1/.local/bin/pytest"
+  chmod +x "$1/.local/bin/pytest"
+}
+# A pytest repo (no test_cmd) has nothing to run on the floor unless it says what: an empty
+# floor command is a config error naming the key, never a vacuous pass.
+mkrepo "$TMP/pyempty" '{"tag_prefix":"v","python_floor":"3.9"}'
+mkfakepytest "$TMP/pyempty" 0
+is "pytest repo, no floor command: rc 2" "2" "$(gate "$TMP/pyempty" RTC_PYTHON_FLOOR_BIN="$STUB39")"
+has "  names python_floor_test_cmd" "$(out "$TMP/pyempty")" "python_floor_test_cmd"
+# The floor runs only after the main tests gate passed — for a pytest repo too.
+mkrepo "$TMP/pyred" '{"tag_prefix":"v","python_floor":"3.9","python_floor_test_cmd":"exit 0"}'
+mkfakepytest "$TMP/pyred" 1
+neq0 "pytest repo, red main suite: rc != 0" "$(gate "$TMP/pyred" RTC_PYTHON_FLOOR_BIN="$STUB39")"
+has "  the main pytest gate ran" "$(out "$TMP/pyred")" "pytest main FAILED"
+lacks "  no floor gate after a red tests gate" "$(out "$TMP/pyred")" "python floor (3.9)"
+mkrepo "$TMP/pygreen" '{"tag_prefix":"v","python_floor":"3.9","python_floor_test_cmd":"exit 0"}'
+mkfakepytest "$TMP/pygreen" 0
+is "pytest repo, green main suite: rc 0" "0" "$(gate "$TMP/pygreen" RTC_PYTHON_FLOOR_BIN="$STUB39")"
+has "  floor gate ran after it" "$(out "$TMP/pygreen")" "python floor (3.9): pass"
+# A SET but invalid skip value aborts naming the variable (Global Constraint 7).
+mkrepo "$TMP/badskip" '{"tag_prefix":"v","test_cmd":"true","python_floor":"3.9"}'
+is "RTC_PYTHON_FLOOR=maybe: rc 2" "2" "$(gate "$TMP/badskip" RTC_PYTHON_FLOOR=maybe)"
+has "  names RTC_PYTHON_FLOOR" "$(out "$TMP/badskip")" "RTC_PYTHON_FLOOR must be 0"
+
 printf '\npassed %d, failed %d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

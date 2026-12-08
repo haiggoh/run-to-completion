@@ -609,6 +609,10 @@ floor_gates() {  # floor_gates <logdir> — the python_floor and shell_floor gat
     fi
     cmd=$(cfg_get "${kind}_floor_test_cmd" "")
     [ -n "$cmd" ] || cmd=$(cfg_get "test_cmd" "")
+    if [ -z "$cmd" ]; then
+      # a pytest repo has no test_cmd: an empty floor command would pass having run nothing
+      echo "✖ ${kind}_floor is set but there is nothing to run on it: declare ${kind}_floor_test_cmd (or test_cmd) in rtc-ship.json" >&2; return 2
+    fi
     timeout_vs_stall_warn "$label" "$cmd"
     case $kind in
       python) floor_gate "$label" "$log" "$bin" "$cmd" python3 python ;;
@@ -1341,22 +1345,6 @@ gates() {
     pcmd=$(printf '%q ' "${pyt[@]}")"-q tests -p no:cacheprovider -n $workers"
     names+=(main); pids+=(launch)
   fi
-  # The floor gates (rtc-ship.json "python_floor" / "shell_floor"): the suite must also pass on
-  # the declared interpreter floor, run UNDER that interpreter. Serial, right after the tests
-  # gate, through the same gate_once / failed_label / fail-fast path as tests (config) — a floor
-  # failure is an ordinary gate failure; a declared floor with no interpreter on the machine
-  # FAILS with a root-free install hint, never skips quietly (Do-not 2).
-  if [ "$rc" = 0 ]; then
-    local frc=0
-    floor_gates "$d" || frc=$?
-    if [ "$frc" = 2 ]; then return 2; fi
-    if [ "$frc" != 0 ]; then
-      rc=1; failed_label="$FLOOR_FAIL_LABEL"; failed_log="$FLOOR_FAIL_LOG"
-      if [ "$FLOOR_STALL_SEEN" = 1 ]; then stall_seen=1; fi
-      if [ -n "$FLOOR_STALLS_RECOVERED" ]; then stalls_recovered="$stalls_recovered$FLOOR_STALLS_RECOVERED"; fi
-      ff_cancel_pf "$failed_label"
-    fi
-  fi
   local i
   for i in "${!pids[@]}"; do
     # watch_gate waits FIRST, so the log is complete before it is classified; a stall is named
@@ -1391,6 +1379,22 @@ gates() {
     if [ "$rc" != 0 ] && [ "$wrc" != 125 ]; then ff_cancel_pf "$failed_label"; fi
     if [ "$FF" = 1 ] && [ "$rc" != 0 ]; then break; fi   # fail-fast: skip the remaining gates
   done
+  # The floor gates (rtc-ship.json "python_floor" / "shell_floor"): the suite must also pass on
+  # the declared interpreter floor, run UNDER that interpreter. Serial, after the tests
+  # gate (config or pytest) PASSED, through the same gate_once / failed_label / fail-fast path as tests (config) — a floor
+  # failure is an ordinary gate failure; a declared floor with no interpreter on the machine
+  # FAILS with a root-free install hint, never skips quietly (Do-not 2).
+  if [ "$rc" = 0 ]; then
+    local frc=0
+    floor_gates "$d" || frc=$?
+    if [ "$frc" = 2 ]; then return 2; fi
+    if [ "$frc" != 0 ]; then
+      rc=1; failed_label="$FLOOR_FAIL_LABEL"; failed_log="$FLOOR_FAIL_LOG"
+      if [ "$FLOOR_STALL_SEEN" = 1 ]; then stall_seen=1; fi
+      if [ -n "$FLOOR_STALLS_RECOVERED" ]; then stalls_recovered="$stalls_recovered$FLOOR_STALLS_RECOVERED"; fi
+      ff_cancel_pf "$failed_label"
+    fi
+  fi
   if [ -n "$PF_PID" ]; then
     local retries
     retries=$(stall_retries) || return 2
