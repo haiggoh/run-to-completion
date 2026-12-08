@@ -25,6 +25,20 @@
 #                   the previous entry's, 2026-11-29) and the section body keeps the placeholder
 #                   the door refuses to publish until real notes are written (2026-11-16)
 #   rtc-ship.sh --which-config                print the config this repo would use and exit
+#   rtc-ship.sh --policy-missing               print the ship-policy keys the repo's rtc-ship.json
+#                   has not set (template values do not count) and exit — ship-config onboarding
+#                   asks exactly these, once
+#   rtc-ship.sh --mode <m> <worktree-dir> [version "<title>"]   override the configured
+#                   release_mode for THIS run (any position): branch-backup / dev-push take only
+#                   the worktree (no version/title args); pre-release / full-ship take today's
+#                   three — pre-release passes --prerelease --latest=false to gh release create.
+#                   Every mode pushes the branch to origin FIRST, unforced, before any gate.
+#   rtc-ship.sh --set-hold <worktree-dir> "<reason>"        commit .rtc/HOLD and push the branch
+#                   (refused on the default branch, exit 2)
+#   rtc-ship.sh --record-dogfood <worktree-dir> <evidence>  write the dogfood receipt into the git
+#                   dir (never committed); runs .rtc/pre-package.sh when present
+#   rtc-ship.sh --lift-hold <worktree-dir>                  lift only with a receipt for the CURRENT
+#                   HEAD; the lift commit carries the Rtc-Dogfood-Receipt trailer
 #   rtc-ship.sh --tag-gate <worktree-dir> <ref> <version>   assert the COMMITTED tree at <ref>
 #                   carries <version> on every declared surface — the ship runs this after the
 #                   rebase and again right before tagging (2026-11-28 broken-tag lesson)
@@ -48,6 +62,12 @@
 #                   branches (reaping is the default).
 #                   "require_default_branch_checkout": true (RECOMMENDED) refuses to ship unless the
 #                   canonical checkout is clean on the default branch; unset, the ship goes around it.
+#                   Ship policy (design 2026-12-07), also legal in the user-level defaults template:
+#                   "release_mode": branch-backup|dev-push|pre-release|full-ship (default full-ship),
+#                   "release_marks": tags-and-releases|tags|none (default tags-and-releases),
+#                   "found_lint": umbrella|fix (default umbrella). An invalid value exits 2 naming
+#                   the key — never falls through to a default; pre-release + "none" exits 2
+#                   (a pre-release needs a tag).
 #                   "extra_version_surfaces": [...] — extra files whose version token the gate reads
 #                   AND --bump-versions writes through ONE shared resolver (bin/rtc_version_surface.py):
 #                   {"path": <rel>, "kind": "json"|"toml-package"|"cargo-lock",
@@ -484,7 +504,7 @@ cfg_get() {  # cfg_get <key> [default] — one scalar out of rtc-ship.json, laye
 # rtc-ship.json value always wins, and "extends": false opts a repo out entirely. POLICY keys are
 # machine/behaviour preferences; a REPO-specific key (paths, names, branches) inside the template
 # is a loud config error, exit 2 — the template can never impose one repo's paths on another.
-POLICY_KEYS="require_default_branch_checkout reap stall_seconds stall_retries test_workers"
+POLICY_KEYS="require_default_branch_checkout reap stall_seconds stall_retries test_workers release_mode release_marks found_lint"
 defaults_file() {  # the template path, PURE resolver — the set-but-missing override check lives
                    # in the READ path (cfg_resolve), not here: ensure_defaults_template must be
                    # able to resolve a path whose file does not exist yet (it is about to create it)
@@ -594,6 +614,167 @@ except Exception:
     v = None
 print(json.dumps(v) if v is not None else default)
 PY
+}
+
+# --- ship policy keys (design 2026-12-07): release_mode / release_marks / found_lint -----------
+# POLICY keys like the ones above: legal in the repo's rtc-ship.json AND in the defaults template,
+# repo wins. Unlike the mechanical keys they carry a built-in default, so the ship works on a repo
+# that never onboarded — but an invalid value anywhere exits 2, never falls through, and
+# --policy-missing tells ship-config which questions the repo still has to answer.
+policy_validate() {  # every resolved policy value is legal, and the combination is legal
+  local top dfile
+  top=$(resolve_top); dfile=$(defaults_file)
+  if [ -n "${RTC_DEFAULTS_FILE:-}" ] && [ ! -f "$dfile" ]; then
+    echo "✖ RTC_DEFAULTS_FILE is set to $dfile but the file is missing — fix the override or unset it" >&2
+    exit 2
+  fi
+  RTC_CFG_FILE="$top/rtc-ship.json" DEFAULTS_FILE="$dfile" python3 - <<'PY' || exit 2
+import json, os, sys
+ALLOWED = {
+    "release_mode": ["branch-backup", "dev-push", "pre-release", "full-ship"],
+    "release_marks": ["tags-and-releases", "tags", "none"],
+    "found_lint": ["umbrella", "fix"],
+}
+def load(p):
+    try:
+        return json.load(open(p))
+    except Exception:
+        return {}
+repo = load(os.environ["RTC_CFG_FILE"])
+extends = repo.get("extends") is not False
+df = os.environ["DEFAULTS_FILE"]
+tmpl = load(df) if (extends and os.path.isfile(df)) else {}
+vals = {}
+for k, allowed in ALLOWED.items():
+    if k in repo:
+        v, src = repo[k], "rtc-ship.json"
+    elif k in tmpl:
+        v, src = tmpl[k], "defaults template %s" % df
+    else:
+        continue
+    if v not in allowed:
+        sys.exit("✖ %s: \"%s\": '%s' is not one of %s" % (src, k, v, ", ".join(allowed)))
+    vals[k] = v
+if vals.get("release_mode") == "pre-release" and vals.get("release_marks") == "none":
+    sys.exit('✖ pre-release needs a tag — release_marks "none" is invalid with release_mode "pre-release"')
+PY
+}
+
+policy_get() {  # policy_get <key> — resolved value, built-in default when neither file sets it
+  local key=$1
+  policy_validate
+  case $key in
+    release_mode)   cfg_get "$key" "full-ship" ;;
+    release_marks)  cfg_get "$key" "tags-and-releases" ;;
+    found_lint)     cfg_get "$key" "umbrella" ;;
+    *) echo "✖ policy_get: unknown policy key $key" >&2; exit 2 ;;
+  esac
+}
+
+policy_missing() {  # policy keys absent from the REPO's rtc-ship.json — template values do not count
+  local top
+  top=$(resolve_top)
+  policy_validate
+  RTC_CFG_FILE="$top/rtc-ship.json" python3 - <<'PY'
+import json, os
+try:
+    repo = json.load(open(os.environ["RTC_CFG_FILE"]))
+except Exception:
+    repo = {}
+if not isinstance(repo, dict):
+    repo = {}
+for k in ("release_mode", "release_marks", "found_lint"):
+    if k not in repo:
+        print(k)
+PY
+}
+
+# --- hold operations (design 2026-12-07): set / record-dogfood / lift, all via ship-config ------
+hold_op_prelude() {  # hold_op_prelude <wt> — cd, worktree + canonical checks, policy validation; sets WT BR
+  WT=$1
+  cd "$WT" 2>/dev/null || { echo "✖ no such directory: $WT" >&2; exit 2; }
+  WT=$(pwd)
+  [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] || { echo "✖ $WT is not inside a git work tree" >&2; exit 2; }
+  local gd cgd
+  gd=$(git rev-parse --absolute-git-dir 2>/dev/null) || { echo "✖ $WT is not inside a git work tree" >&2; exit 2; }
+  cgd=$(git rev-parse --git-common-dir 2>/dev/null) || exit 2
+  cgd=$(cd "$cgd" 2>/dev/null && pwd -P) || exit 2
+  if [ "$gd" = "$cgd" ]; then
+    echo "✖ $WT is the canonical checkout — run hold operations from a linked worktree" >&2; exit 2
+  fi
+  ensure_defaults_template; validate_defaults_template; policy_validate
+  BR=$(git branch --show-current)
+  [ -n "$BR" ] || { echo "✖ $WT is on a detached HEAD — create a branch first" >&2; exit 2; }
+}
+dogfood_receipt() {  # dogfood_receipt <branch> — receipt path in the shared git dir (never committed)
+  printf '%s/rtc/dogfood/%s.receipt\n' "$(git rev-parse --git-common-dir)" "$(printf '%s' "$1" | sed 's#/#__#g')"
+}
+cmd_set_hold() {  # --set-hold <wt> "<reason>" — commit .rtc/HOLD, backup-push the branch
+  hold_op_prelude "$1"
+  local reason=$2 def
+  def=$(resolve_default_branch "$WT")
+  if [ "$BR" = "$def" ]; then
+    echo "✖ a hold belongs to a feature branch, not the default branch ($def)" >&2; exit 2
+  fi
+  git remote get-url origin >/dev/null 2>&1 \
+    || { echo "✖ no remote: choose local-only or add a private remote" >&2; exit 2; }
+  [ -z "$(git status --porcelain -uall)" ] || { echo "✖ $WT is dirty — commit or set aside first" >&2; exit 1; }
+  mkdir -p .rtc
+  printf '%s\nheld-since: %s\nlift: ship-config only, after a release-shaped dogfood\n' "$reason" "$(date +%F)" > .rtc/HOLD
+  git add .rtc/HOLD
+  git commit -q -m "chore(hold): hold $BR for release approval" || { echo "✖ could not commit .rtc/HOLD" >&2; exit 1; }
+  if ! git push -q origin "$BR"; then
+    echo "✖ backup push refused (origin/$BR diverged) — the hold IS committed locally; resolve it, never force" >&2
+    exit 1
+  fi
+  phase "held $BR for release approval (.rtc/HOLD committed and pushed) — lift via ship-config after a release-shaped dogfood"
+}
+cmd_record_dogfood() {  # --record-dogfood <wt> <evidence-file> — receipt naming the CURRENT HEAD
+  hold_op_prelude "$1"
+  local ev=$2 ev_abs head built rf h
+  { [ -f "$ev" ] && [ -s "$ev" ]; } || { echo "✖ evidence file missing or empty: $ev" >&2; exit 1; }
+  [ -z "$(git status --porcelain -uall)" ] || { echo "✖ $WT is dirty — the receipt must name a clean tree" >&2; exit 1; }
+  ev_abs=$(cd "$(dirname "$ev")" && pwd)/$(basename "$ev")
+  built="plain checkout"
+  if [ -x .rtc/pre-package.sh ]; then
+    ./.rtc/pre-package.sh || { echo "✖ .rtc/pre-package.sh failed — no receipt written" >&2; exit 1; }
+    built="pre-package"
+  fi
+  head=$(git rev-parse HEAD)
+  rf=$(dogfood_receipt "$BR")
+  mkdir -p "$(dirname "$rf")"
+  h=$(shasum -a 256 "$ev_abs" 2>/dev/null || sha256sum "$ev_abs"); h=${h%% *}
+  { printf 'commit %s\n' "$head"
+    printf 'date %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf 'built: %s\n' "$built"
+    printf 'evidence: %s\n' "$ev_abs"
+    printf 'sha256 %s\n' "$h"
+  } > "$rf"
+  phase "dogfood receipt: $rf (commit $head, built: $built)"
+}
+cmd_lift_hold() {  # --lift-hold <wt> — remove .rtc/HOLD only with a CURRENT-HEAD receipt
+  hold_op_prelude "$1"
+  git cat-file -e HEAD:.rtc/HOLD 2>/dev/null \
+    || { echo "✖ $BR carries no committed .rtc/HOLD — nothing to lift" >&2; exit 1; }
+  [ -z "$(git status --porcelain -uall)" ] || { echo "✖ $WT is dirty — commit or set aside first" >&2; exit 1; }
+  git remote get-url origin >/dev/null 2>&1 \
+    || { echo "✖ no remote: choose local-only or add a private remote" >&2; exit 2; }
+  local rf rcommit head
+  rf=$(dogfood_receipt "$BR")
+  [ -f "$rf" ] || { echo "✖ no dogfood receipt for $BR — run --record-dogfood <wt> <evidence> after a release-shaped dogfood first" >&2; exit 1; }
+  rcommit=$(sed -n 's/^commit //p' "$rf"); rcommit=${rcommit%%$'\n'*}
+  head=$(git rev-parse HEAD)
+  if [ "$rcommit" != "$head" ]; then
+    echo "✖ dogfood receipt is for $rcommit, HEAD is $head — re-run the dogfood" >&2; exit 1
+  fi
+  git rm -q .rtc/HOLD
+  git commit -q -m "chore(hold): lift $BR after a release-shaped dogfood" -m "Rtc-Dogfood-Receipt: $rcommit" \
+    || { echo "✖ could not commit the lift" >&2; exit 1; }
+  if ! git push -q origin "$BR"; then
+    echo "✖ backup push refused (origin/$BR diverged) — the lift IS committed locally; resolve it, never force" >&2
+    exit 1
+  fi
+  phase "hold lifted on $BR (receipt $rcommit) — the next ship merges normally"
 }
 
 # ----------------------------------------------------------------------------------------------
@@ -1526,12 +1707,17 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
 # opt-out is rtc-ship.json's "reap": false, and the environment's RTC_SKIP_CLEANUP=1 (which
 # predates the flag and which scripts already set) still applies on its own.
 no_reap_seen=0
+mode_seen=""
 args=()
-for a in "$@"; do
-  case $a in
+while [ $# -gt 0 ]; do
+  case $1 in
     --no-reap) no_reap_seen=1 ;;
-    *) args+=("$a") ;;
+    --mode) [ $# -ge 2 ] || { echo "rtc-ship.sh: --mode needs a value" >&2; usage >&2; exit 2; }
+            mode_seen=$2; shift ;;
+    --mode=*) mode_seen=${1#--mode=} ;;
+    *) args+=("$1") ;;
   esac
+  shift
 done
 set -- ${args[@]+"${args[@]}"}
 
@@ -1543,9 +1729,18 @@ case "${1:-}" in
   --check-versions) ;;
   --bump-versions) ;;
   --tag-gate) ;;
+  --set-hold) ;;
+  --record-dogfood) ;;
+  --lift-hold) ;;
+  --policy-missing)
+    ensure_defaults_template
+    validate_defaults_template
+    policy_missing
+    exit 0 ;;
   --which-config)
     ensure_defaults_template
     validate_defaults_template
+    policy_validate
     git rev-parse --show-toplevel
     cfg_get "tag_prefix" "(none)"
     echo "default_branch: $(resolve_default_branch "$(git rev-parse --show-toplevel)")"
@@ -1559,9 +1754,25 @@ case "${1:-}" in
   -*) echo "rtc-ship.sh: unrecognised option $1" >&2; usage >&2; exit 2 ;;
 esac
 
+if [ "$1" = --set-hold ]; then
+  [ $# -eq 3 ] || { usage >&2; exit 2; }
+  cmd_set_hold "$2" "$3"; exit $?
+fi
+if [ "$1" = --record-dogfood ]; then
+  [ $# -eq 3 ] || { usage >&2; exit 2; }
+  # Resolve a caller-relative evidence path BEFORE the prelude cd's into the worktree (M2 F6).
+  ev=$3
+  if [ -f "$ev" ]; then ev=$(cd "$(dirname "$ev")" && pwd)/$(basename "$ev"); fi
+  cmd_record_dogfood "$2" "$ev"; exit $?
+fi
+if [ "$1" = --lift-hold ]; then
+  [ $# -eq 2 ] || { usage >&2; exit 2; }
+  cmd_lift_hold "$2"; exit $?
+fi
 if [ "$1" = --test-only ]; then
   [ $# -eq 2 ] || { usage >&2; exit 2; }
   cd "$2"
+  policy_validate
   # FAIL, do not warn. A gate that reports a mismatch and exits 0 trains the operator to believe
   # the ground is covered — that is exactly how a decorative check survives.
   if ! version_gate; then echo "✖ version surfaces disagree — see above. Ship will refuse." >&2; exit 1; fi
@@ -1570,6 +1781,7 @@ fi
 if [ "$1" = --bump-versions ]; then
   { [ $# -eq 3 ] || [ $# -eq 4 ]; } || { usage >&2; exit 2; }
   cd "$2"
+  policy_validate
   V=$3
   BTITLE=${4:-}
   if ! printf '%s' "$V" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -1582,6 +1794,7 @@ fi
 if [ "$1" = --versions-only ] || [ "$1" = --check-versions ]; then
   [ $# -eq 2 ] || { usage >&2; exit 2; }
   cd "$2"
+  policy_validate
   # The version gate ALONE — fast enough to run before every commit, and the only part a
   # hand-rolled ship reliably skips. CHECK-ONLY: writes nothing (pinned by test_rtc_ship.sh).
   if ! version_gate; then echo "✖ version surfaces disagree" >&2; exit 1; fi
@@ -1594,6 +1807,7 @@ if [ "$1" = --tag-gate ]; then
   # hand-rolled ship can run the same check at its own tag step.
   [ $# -eq 4 ] || { usage >&2; exit 2; }
   cd "$2" 2>/dev/null || { echo "✖ --tag-gate: no such directory: $2" >&2; exit 2; }
+  policy_validate
   V=$4
   if ! printf '%s' "$V" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
     echo "✖ --tag-gate: version '$V' is not a plain X.Y.Z — nothing checked" >&2
@@ -1606,9 +1820,9 @@ if [ "$1" = --tag-gate ]; then
   echo "✖ tag gate failed: $3 does not carry ${PREFIX}${V} on every declared surface" >&2
   exit 1
 fi
-[ $# -eq 3 ] || { usage >&2; exit 2; }
+{ [ $# -eq 1 ] || [ $# -eq 3 ]; } || { usage >&2; exit 2; }
 
-WT=$1 V=$2 TITLE=$3
+WT=$1 V=${2:-} TITLE=${3:-}
 # --- the door: the ship target must be a LINKED worktree ---------------------------------------
 # Shipping a canonical checkout fails its git steps and dies mid-loop (or, in the shape this
 # guards against originally, exited 0 having shipped nothing — summon-skills, 2026-11-11, caught
@@ -1634,8 +1848,40 @@ fi
 # keys must fail the ship at the door, not surface as a mystery value mid-loop.
 ensure_defaults_template
 validate_defaults_template
+policy_validate
+# The release mode for THIS run: --mode overrides, else the repo's configured release_mode.
+MODE=${mode_seen:-$(policy_get release_mode)}
+case "$MODE" in
+  branch-backup|dev-push|pre-release|full-ship) : ;;
+  *) echo "✖ invalid release mode '$MODE' — not one of branch-backup, dev-push, pre-release, full-ship" >&2
+     exit 2 ;;
+esac
+# The release marks decide what a release leaves behind when the run gets that far.
+MARKS=$(policy_get release_marks)
+# The combination check in policy_validate sees only the CONFIGURED mode; a --mode override must
+# be checked against the marks too (M1 QC finding: --mode pre-release + release_marks none was
+# not rejected).
+if [ "$MODE" = pre-release ] && [ "$MARKS" = none ]; then
+  echo "✖ pre-release needs a tag — release_marks \"none\" is invalid with release_mode \"pre-release\"" >&2
+  exit 2
+fi
+# Only the COMMITTED .rtc/HOLD holds a release (design 2026-12-07): an uncommitted one warns so the
+# user is not misled, and it alone does not dirty the tree — every other change still refuses below.
+if [ -n "$(git status --porcelain -- .rtc/HOLD)" ]; then
+  phase "⚠ uncommitted .rtc/HOLD — only the committed file holds; commit it or remove it"
+fi
 # -z, not -n: `[ -n "$out" ] || { dirty }` declares a CLEAN tree dirty and refuses every valid ship.
-[ -z "$(git status --porcelain)" ] || { echo "✖ $WT is dirty" >&2; exit 1; }
+# Lines for the uncommitted .rtc/HOLD are filtered first (see the warning above); || true keeps
+# grep -v's rc=1-on-empty from mattering — the test below reads the string, not the exit code.
+# branch-backup is the exception: it backs up COMMITTED work, so uncommitted files are counted
+# for the message, not refused.
+if [ "$MODE" = branch-backup ]; then
+  # || true: grep -vc exits 1 when the count is 0; under set -e that would kill the ship silently.
+  n_uncommitted=$(git status --porcelain -uall | grep -vc ' .rtc/HOLD$' || true)
+else
+  dirty=$(git status --porcelain -uall | grep -v ' \.rtc/HOLD$' || true)
+  [ -z "$dirty" ] || { echo "✖ $WT is dirty" >&2; exit 1; }
+fi
 BR=$(git branch --show-current)
 # 1.4.2: a worktree left on a DETACHED HEAD (what a finished `git rebase` leaves behind when the
 # branch was not checked out) made BR empty, and the merge then died mid-loop with git's
@@ -1654,6 +1900,25 @@ esac
 TOP=$(git rev-parse --show-toplevel)
 MAIN=${RTC_MAIN:-$(git rev-parse --git-common-dir | sed 's#/.git$##')}
 PREFIX=$(cfg_get "tag_prefix" "")
+# Argument count follows the mode: the backup/dev modes ship the branch as it is (no version or
+# title), the release modes take today's <wt> <version> "<title>".
+case "$MODE" in
+  branch-backup|dev-push) [ $# -eq 1 ] || { usage >&2; exit 2; } ;;
+  *) [ $# -eq 3 ] || { usage >&2; exit 2; } ;;
+esac
+# Every mode of this script publishes to a remote (local-only is the skill's never-remembered
+# choice, not an rtc-ship mode): no origin is a config error, named with the remedy.
+git remote get-url origin >/dev/null 2>&1 \
+  || { echo "✖ no remote: choose local-only or add a private remote" >&2; exit 2; }
+# --- branch-backup: the floor of every mode — push the branch, unforced, and stop ---------------
+if [ "$MODE" = branch-backup ]; then
+  if ! git push -q origin "$BR"; then
+    echo "✖ backup push refused (origin/$BR diverged) — resolve it; never force" >&2
+    exit 1
+  fi
+  phase "branch backup: $BR pushed ($n_uncommitted uncommitted file(s) NOT included)"
+  exit 0
+fi
 # The invocation moment (plan amendment, user 2026-10-30): the ship mark appears when the loop
 # STARTS, at the tag-push/release confirmations, and at the finale — nowhere else. Routine phases
 # (tests, rebase, refresh, cleanup) stay clean: "testing is too early for the ship."
@@ -1724,6 +1989,11 @@ SHIP_LOG_DIR=${RTC_SHIP_LOG_DIR:-${TMPDIR:-/tmp}/rtc-ship-logs/$(basename "$MAIN
 door_manifest=$(cfg_get "manifest" ".claude-plugin/plugin.json")
 tree_v=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("version",""))' \
          "$TOP/$door_manifest" 2>/dev/null || true)
+door_changelog=""
+# dev-push ships no new version: confirm-live and refresh compare against the TREE's own version.
+EXPECT_V=$V
+if [ "$MODE" = dev-push ]; then EXPECT_V=$tree_v; fi
+if [ "$MODE" != dev-push ]; then   # dev-push skips the version/changelog door checks
 if [ -n "$tree_v" ] && [ "$tree_v" != "$V" ]; then
   echo "✖ you asked to ship $V, but $door_manifest says $tree_v — fix the argument or bump the tree" >&2
   exit 1
@@ -1753,6 +2023,14 @@ if [ -n "$door_changelog" ] && [ -f "$TOP/$door_changelog" ]; then
     exit 1
   fi
 fi
+fi   # end of the version/changelog door checks (skipped for dev-push)
+
+# --- the push floor: every mode pushes the branch FIRST, unforced, before any gate ------------
+# A red gate then leaves the work pushed on its branch, never local (design 2026-12-07). Refused
+# (origin/<br> diverged): warn and continue — the merge push below is the real publish.
+if ! git push -q origin "$BR" 2>/dev/null; then
+  echo "⚠ backup push refused (origin/$BR diverged) — continuing; the merge push is the real publish" >&2
+fi
 
 # --- the rebase: onto the default branch as it is NOW, before any gate ------------------------
 # The header has always promised it and fa-ship.sh did it; the port had no `git rebase` call, so a
@@ -1779,6 +2057,33 @@ gate_fail() {  # gate_fail <rc> — restore the real branch, drop the throwaway,
   gate_restore
   exit "$rc"
 }
+hold_check() {  # hold_check <ref> — refuse a held branch; also refuse a hand-removed HOLD
+  local ref=$1 reason del trailer rcommit parent
+  if git cat-file -e "$ref:.rtc/HOLD" 2>/dev/null; then
+    reason=$(git show "$ref:.rtc/HOLD" 2>/dev/null)
+    reason=${reason%%$'\n'*}   # first line only — the reason, not the held-since/lift lines
+    echo "✖ $BR is HELD for release approval: $reason — lift it with ship-config (needs a release-shaped dogfood)" >&2
+    return 1
+  fi
+  # A commit in origin/<default>..<ref> that DELETED .rtc/HOLD must be the receipted lift commit
+  # (Rtc-Dogfood-Receipt trailer present, receipt commit as its parent); anything else is a hand
+  # removal and refuses the merge.
+  for del in $(git log --diff-filter=D --format=%H "origin/$DEFAULT_BRANCH..$ref" -- .rtc/HOLD); do
+    trailer=$(git log -1 --format=%B "$del" | grep -F 'Rtc-Dogfood-Receipt:' || true)
+    if [ -z "$trailer" ]; then
+      echo "✖ .rtc/HOLD was removed by hand — lift holds with ship-config (--lift-hold)" >&2
+      return 1
+    fi
+    rcommit=${trailer#*Rtc-Dogfood-Receipt: }; rcommit=${rcommit%%$'\n'*}
+    rcommit=$(printf '%s' "$rcommit" | tr -d '[:space:]')
+    parent=$(git rev-parse "$del^" 2>/dev/null || true)
+    if [ "$parent" != "$rcommit" ]; then
+      echo "✖ .rtc/HOLD was removed by hand — lift holds with ship-config (--lift-hold)" >&2
+      return 1
+    fi
+  done
+  return 0
+}
 trap 'gate_restore; exit 130' INT TERM
 git checkout -q -B "$GATE_BR" 2>/dev/null || { echo "✖ could not create the throwaway gate branch $GATE_BR" >&2; exit 2; }
 # 1.7.13: a branch that already CONTAINS the default branch (it took main in by a MERGE, the rule
@@ -1794,13 +2099,18 @@ elif ! git rebase -q "origin/$DEFAULT_BRANCH" >"$SHIP_LOG_DIR/rebase.log" 2>&1; 
   sed 's/^/      /' "$SHIP_LOG_DIR/rebase.log" | tail -n 15 >&2
   gate_fail 1
 fi
+# A HELD branch must never reach the merge: check the COMMITTED tree on the throwaway gate branch —
+# exactly the tree every merging mode would merge — ONCE, here, before the first gate.
+if ! hold_check "$GATE_BR"; then
+  gate_fail 1
+fi
 # --- the committed branch must still carry $V after the rebase ----------------------------------
 # The door compared the WORKTREE to $V before the rebase; version_gate compares the surfaces with
 # EACH OTHER after it. Nothing compared the COMMITTED branch to $V: a rebase that dropped or
 # altered the bump commit sailed through both and the tag landed on the old version (free-agents
 # v0.65.0 shipped on a 0.64.2 tree, 2026-11-28; the tag had to be moved). tag_gate reads the
 # committed tree — refuse here, before any gate runs, and name the remedy.
-if ! tag_gate "$WT" "$GATE_BR"; then
+if [ "$MODE" != dev-push ] && ! tag_gate "$WT" "$GATE_BR"; then
   echo "✖ the committed tree at the gate ref lacks ${PREFIX}${V} on a declared surface — the bump commit" >&2
   echo "  was dropped or altered: re-run 'rtc-ship.sh --bump-versions $WT $V', commit, re-run the ship" >&2
   gate_fail 1
@@ -1921,6 +2231,8 @@ fi
 # holds someone else's branch and edits.
 # The CONFIGURED changelog ($door_changelog, the same key the gate reads) — a hardcoded CHANGELOG.md
 # gave a CHANGES.md repo no notes (2026-10-25 review). An empty key = no changelog = generated notes.
+notes=""
+if [ "$MODE" != dev-push ]; then
 notes=$(if [ -n "$door_changelog" ] && [ -f "$TOP/$door_changelog" ]; then
   python3 "$RTC_SHIP_DIR/rtc_changelog.py" section "$TOP/$door_changelog" "$V"
 else echo ""; fi)
@@ -1931,10 +2243,35 @@ if [ -n "$door_changelog" ] && [ "$(printf '%s' "$notes" | tr -d '[:space:]')" =
   echo "✖ release notes for $V are the placeholder — refusing to tag/publish; fill the $door_changelog section first" >&2
   exit 1
 fi
+fi
 # --- the tag lands on $SHIP_REF: assert the COMMIT carries $V, never worktree state -------------
 # Same check as after the rebase, on the exact ref about to be tagged: on the CLASSIC route main
 # has just fast-forwarded, on the AROUND route the branch is pushed as the default branch. A tag
 # on a mismatched commit is invisible to version-keyed installers (free-agents v0.65.0, 2026-11-28).
+if [ "$MODE" = dev-push ]; then
+  # dev-push: merge and push the default branch only — no tag, no release (design 2026-12-07).
+  if [ "$SHIP_REF" = "$DEFAULT_BRANCH" ]; then
+    git push -q origin "$DEFAULT_BRANCH" || { echo "✖ push refused" >&2; exit 1; }
+  else
+    # A plain (unforced) push: git itself refuses anything but a fast-forward of the default branch.
+    git push -q origin "$BR:refs/heads/$DEFAULT_BRANCH" || { echo "✖ push refused" >&2; exit 1; }
+    # Keep the local default-branch ref current when no checkout holds it (fetch refuses if one does).
+    git fetch -q origin "$DEFAULT_BRANCH:$DEFAULT_BRANCH" 2>/dev/null || true
+  fi
+  phase "merged, pushed — no tag (release_mode: dev-push)"
+else
+if [ "$MARKS" = none ]; then
+  # release_marks none: no tag at all — skip tag_gate, published_tag_check and git tag; push the
+  # default branch only. Confirm-live below still runs: published_surface reads the DEFAULT
+  # BRANCH's manifest, so it needs no tag.
+  if [ "$SHIP_REF" = "$DEFAULT_BRANCH" ]; then
+    git push -q origin "$DEFAULT_BRANCH" || { echo "✖ push refused" >&2; exit 1; }
+  else
+    git push -q origin "$BR:refs/heads/$DEFAULT_BRANCH" || { echo "✖ push refused" >&2; exit 1; }
+    git fetch -q origin "$DEFAULT_BRANCH:$DEFAULT_BRANCH" 2>/dev/null || true
+  fi
+  phase "merged, pushed — no tag (release_marks: none)"
+else
 if ! tag_gate "$MAIN" "$SHIP_REF"; then
   echo "✖ refusing to tag ${PREFIX}${V}: $SHIP_REF does not carry $V on every declared surface" >&2
   exit 1
@@ -1953,6 +2290,8 @@ else
   git fetch -q origin "$DEFAULT_BRANCH:$DEFAULT_BRANCH" 2>/dev/null || true
 fi
 phase "🚢 merged, tagged ${PREFIX}${V}, pushed"
+fi   # end of release_marks none / tagging
+fi   # end of the dev-push / release-mode tag block
 
 # --- the tag must be VISIBLE, not merely pushed ------------------------------------------------
 # A push returns BEFORE the host serves the new state, and the window is real (measured 2026-10-14:
@@ -2045,10 +2384,17 @@ elif [ "${RTC_TAG_VISIBILITY:-1}" = 1 ]; then
   vis_tries=0
   while :; do
     got=$(published_version)
-    if [ "$got" = "$V" ]; then phase "🚢 tag ${PREFIX}${V} is VISIBLE to installers"; vis_seen=1; break; fi
+    if [ "$got" = "$EXPECT_V" ]; then
+      if [ "$MODE" = dev-push ] || [ "$MARKS" = none ]; then
+        phase "published surface declares $EXPECT_V — VISIBLE to installers"
+      else
+        phase "🚢 tag ${PREFIX}${V} is VISIBLE to installers"
+      fi
+      vis_seen=1; break
+    fi
     vis_tries=$((vis_tries + 1))
     if [ "$vis_tries" -ge "${RTC_TAG_VISIBILITY_TRIES:-6}" ]; then
-      echo "✖ the published surface ($(published_surface)) declares ${got:-<nothing>}, not $V — installers still resolve the old version" >&2
+      echo "✖ the published surface ($(published_surface)) declares ${got:-<nothing>}, not $EXPECT_V — installers still resolve the old version" >&2
       echo "  the tag and the branch are pushed, but nothing is released yet. Re-check, then re-run:" >&2
       if repo_is_private; then
         echo "    gh api -H 'Accept: application/vnd.github.raw' repos/$(github_slug)/contents/$(published_surface)?ref=$DEFAULT_BRANCH" >&2
@@ -2068,6 +2414,17 @@ fi
 # command run in THIS script — so the loop honours the launcher's LA_GH_RELEASE_DENIED=1 itself
 # (user 2026-12-01): merge, tag and push stand; assets, the release and post-release are skipped.
 RELEASE_DENIED=0
+GH_RELEASE_FLAGS=()
+if [ "$MODE" = pre-release ]; then GH_RELEASE_FLAGS=(--prerelease --latest=false); fi
+if [ "$MODE" = dev-push ]; then
+  RELEASE_DENIED=1
+  phase "⛔ release skipped — release_mode: dev-push (merged and pushed; no tag, no release)"
+fi
+if [ "$MODE" != dev-push ] && [ "$MARKS" != tags-and-releases ]; then
+  # release_marks tags/none take the SAME skip path LA_GH_RELEASE_DENIED takes, announced with the cause.
+  RELEASE_DENIED=1
+  phase "⛔ release skipped — release_marks: $MARKS"
+fi
 if [ "${LA_GH_RELEASE_DENIED:-0}" = 1 ]; then
   RELEASE_DENIED=1
   phase "⛔ release skipped — LA_GH_RELEASE_DENIED=1 (\"Always block Github releases in blind-trust mode\"); ${PREFIX}${V} is tagged and pushed, publish it later with: gh release create ${PREFIX}${V}"
@@ -2138,7 +2495,7 @@ if [ -n "$notes" ]; then
   nf=$(mktemp); printf '%s\n' "$notes" > "$nf"
   run_logged "gh release create" "$SHIP_LOG_DIR/gh-release.log" \
     gh release create "${PREFIX}${V}" --title "$(basename "$MAIN") $V — $TITLE" \
-    --notes-file "$nf" ${ASSETS[@]+"${ASSETS[@]}"} || { rm -f "$nf"; exit 1; }
+    --notes-file "$nf" ${GH_RELEASE_FLAGS[@]+"${GH_RELEASE_FLAGS[@]}"} ${ASSETS[@]+"${ASSETS[@]}"} || { rm -f "$nf"; exit 1; }
   rm -f "$nf"
 else
   # No changelog to draw notes from (a repo may legitimately have none). Let gh derive them from
@@ -2146,7 +2503,7 @@ else
   # did, and an empty release is a release nobody reads.
   run_logged "gh release create" "$SHIP_LOG_DIR/gh-release.log" \
     gh release create "${PREFIX}${V}" --title "$(basename "$MAIN") $V — $TITLE" \
-    --generate-notes ${ASSETS[@]+"${ASSETS[@]}"} || exit 1
+    --generate-notes ${GH_RELEASE_FLAGS[@]+"${GH_RELEASE_FLAGS[@]}"} ${ASSETS[@]+"${ASSETS[@]}"} || exit 1
 fi
 phase "🚢 release published${ASSETS:+ with ${#ASSETS[@]} asset(s)}"
 # ASK the release what it holds (fa-ship.sh listed it; the port dropped it). An upload that exited 0
@@ -2208,12 +2565,12 @@ if [ -n "$PLUGIN" ] && [ "${RTC_SKIP_REFRESH:-0}" != 1 ]; then
     refresh_ran="get-haiggoh"
     gh_got=$(installed_version "$PLUGIN")
     got=$gh_got
-    if [ "$gh_got" != "$V" ] && command -v claude >/dev/null 2>&1; then
+    if [ "$gh_got" != "$EXPECT_V" ] && command -v claude >/dev/null 2>&1; then
       native_refresh
       refresh_ran="both"
       got=$(installed_version "$PLUGIN")
     fi
-    if [ "$got" = "$V" ]; then
+    if [ "$got" = "$EXPECT_V" ]; then
       if [ "$refresh_ran" = both ]; then
         phase "refreshed by claude plugin update (get-haiggoh left ${gh_got:-<none>})"
       else
@@ -2233,8 +2590,8 @@ if [ -n "$PLUGIN" ] && [ "${RTC_SKIP_REFRESH:-0}" != 1 ]; then
   # Measured 2026-10-25 on 0.6.7: the loop printed "done — v0.6.7 is live" and exited 0 while the
   # installed copy was still 0.6.6, and only a manual retry landed it. fa-ship.sh checked this;
   # the generalization dropped it.
-  if [ "${got:-}" != "$V" ]; then
-    echo "✖ the installed $PLUGIN is at ${got:-<none>}, not $V — the refresh did not land" >&2
+  if [ "${got:-}" != "$EXPECT_V" ]; then
+    echo "✖ the installed $PLUGIN is at ${got:-<none>}, not $EXPECT_V — the refresh did not land" >&2
     if [ "$vis_seen" = 1 ]; then
       if [ "$refresh_ran" = both ]; then
         echo "  both refreshers ran; installed is ${got:-<none>}. Re-check: claude plugin update $PLUGIN@$MARKETPLACE" >&2
@@ -2246,7 +2603,7 @@ if [ -n "$PLUGIN" ] && [ "${RTC_SKIP_REFRESH:-0}" != 1 ]; then
     fi
     exit 1
   fi
-  phase "installed $PLUGIN is $V"
+  phase "installed $PLUGIN is $EXPECT_V"
 fi
 if [ -x "$TOP/.rtc/post-release.sh" ] && [ "$RELEASE_DENIED" != 1 ]; then  # needs the release
   # FAIL, do not warn. post-release is where a repo verifies the refresh it just performed (the
@@ -2278,5 +2635,15 @@ else
   cleanup || echo "⚠ cleanup failed; the release itself is done" >&2
 fi
 finale="${PREFIX}${V} is live"
-[ "$RELEASE_DENIED" = 1 ] && finale="${PREFIX}${V} merged, tagged and pushed; GitHub release skipped (LA_GH_RELEASE_DENIED=1)"
+if [ "$MODE" = dev-push ]; then
+  finale="merged and pushed to $DEFAULT_BRANCH — no tag, no release (release_mode: dev-push)"
+elif [ "$RELEASE_DENIED" = 1 ]; then
+  if [ "${LA_GH_RELEASE_DENIED:-0}" = 1 ]; then
+    finale="${PREFIX}${V} merged, tagged and pushed; GitHub release skipped (LA_GH_RELEASE_DENIED=1)"
+  elif [ "$MARKS" = none ]; then
+    finale="${PREFIX}${V} merged and pushed; no tag, no release (release_marks: none)"
+  else
+    finale="${PREFIX}${V} merged, tagged and pushed; GitHub release skipped (release_marks: $MARKS)"
+  fi
+fi
 phase "🏃🚢 done — $finale"

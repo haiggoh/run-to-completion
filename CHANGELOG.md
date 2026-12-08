@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-08 — per-repo release modes, release holds, found-bug rules
+
+### Added
+- **Per-repo ship policy in `rtc-ship.json`** — three new policy keys, validated wherever they
+  resolve (repo file or the user-level defaults template; an invalid value exits 2 naming key,
+  value and allowed list, never falls through): `release_mode` (`branch-backup|dev-push|
+  pre-release|full-ship`), `release_marks` (`tags-and-releases|tags|none`), `found_lint`
+  (`umbrella|fix`). `pre-release` + `none` is rejected (a pre-release needs a tag).
+  `rtc-ship.sh --policy-missing` prints the keys a repo has not chosen (template values do not
+  count) so onboarding asks exactly those, once.
+- **Release modes + the push-first floor** (`--mode <m>` in any position, or the configured
+  `release_mode`): every mode except local-only pushes the branch unforced BEFORE any gate, so a
+  red gate leaves the work pushed on its branch, never local. `branch-backup` pushes and exits;
+  `dev-push` merges and pushes the default branch with no tag and no release; `pre-release` adds
+  `--prerelease --latest=false` to the release; `full-ship` is the previous loop. A repo with no
+  `origin` remote exits 2 ("no remote: choose local-only or add a private remote").
+- **Release marks** (`release_marks`): `tags` tags and pushes then skips the release (the same
+  path `LA_GH_RELEASE_DENIED=1` takes, announced with the cause); `none` skips the tag entirely
+  and confirm-live reads the default branch's manifest, so no phase line claims a tag or release
+  that does not exist.
+- **Release holds**: `rtc-ship.sh --set-hold <wt> "<reason>"` commits `.rtc/HOLD` and pushes the
+  branch (refused on the default branch); the ship refuses to merge a held branch on the throwaway
+  gate branch, before any gate, so `.rtc/HOLD` can never reach the default branch; an uncommitted
+  `.rtc/HOLD` only warns. `--record-dogfood <wt> <evidence>` writes a receipt naming the branch's
+  CURRENT HEAD into the git dir (never committed, slash-safe branch name), running
+  `.rtc/pre-package.sh` when present; `--lift-hold` refuses without a current-HEAD receipt, then
+  removes the hold in a commit carrying the `Rtc-Dogfood-Receipt` trailer. A hold removed by hand
+  (no trailer / wrong parent) is refused at the merge.
+- **One policy reference**: `skills/ship-config/references/policy.md` is the single home of the
+  mode/mark tables (local-only is never remembered, with the why), onboarding, the lint/real-bug
+  table, the real-bug deferral rules and the hold rules; the run skills, the nudge and the README
+  point at it instead of restating it. The depth cut-off options are gone: the ship loop is
+  authorized to the repo's release mode, offered first when configured.
+
 ## [1.10.0] — 2026-12-06 — the bump regenerates what embeds the version
 
 ### Added
