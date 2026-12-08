@@ -23,6 +23,9 @@ Before stopping, check every item the run touched:
 - Every item carries an accurate done state and a resolution title that says what actually happened.
 - Repositories are committed and pushed, and anything the run shipped went through the **whole** ship loop in `execute-unattended` — landed on the branch consumers resolve, tagged, released where that was appropriate, and dogfooded — rather than being called done at the push. Work left sitting on an unmerged branch is a specific thing to look for: it is fully committed and pushed, so it reads as finished from the repository side while remaining unobtainable by anyone. “The tests passed” is weaker than having run the new behaviour once for real, so if the run stopped early at a step, name the step.
 - Plans and notes agree with reality.
+- A branch carrying `.rtc/HOLD` is reported as "held for release approval" — never as "pushed but
+  never landed" — and the wrap carries the autopilot lift/keep recommendation citing the dogfood
+  receipt (see `ship-config/references/policy.md`).
 - Nothing is left orphaned or still flagged as pending when it is finished.
 
 A historical record of a completion is worth keeping. A stale pending flag on finished work is a defect to fix. They look similar and are not the same.
@@ -34,8 +37,10 @@ Pause any persistent goal or session-continuation mechanism. Do not leave it run
 ## The final wrap
 
 The wrap has a required shape:
-1. What closed, what advanced, what shipped.
-2. What the run consumed.
+1. **Deferred real bugs, first.** Every real bug this run deferred, with evidence, fix estimate
+   and risk — before anything else in the wrap.
+2. What closed, what advanced, what shipped.
+3. What the run consumed.
 3. **A GATED list:** Every remaining item with the reason it could not be done autonomously (needs user input, needs a supervised session, needs a download, is a design/taste decision, needs a fresh session) and the concrete next action that would unblock it. Order this list cheapest-to-release first, and carry whatever ungate tier triage recorded — that ordering is what makes the list answerable in one sitting rather than merely readable. Say separately which items are attended-only and which are waiting on a recurring external condition; neither is a failure to unblock.
 4. **The run's Do-not list:** each line → **DETECT** ran? fired? what was done.
 

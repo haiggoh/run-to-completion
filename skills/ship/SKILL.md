@@ -28,11 +28,11 @@ the verdicts. It does not re-implement any loop step.
    the first line of `git log <default>..HEAD`. Print both. AskUserQuestion only when the
    derivation is genuinely ambiguous (header "Version/title", first option "use the
    derived `<version>` / `<title>`").
-3. **How far may it go — always asked once.** AskUserQuestion, header "Depth", with the full loop as the
-   first option: gates → merge to the default branch → tag → release → refresh → dogfood.
-   Other options: "through the merge only" and "gates only (`--test-only`)". A ship that
-   stops short of the default branch is not yet obtainable by installers — say so when
-   the user picks a shorter depth.
+3. **Which release mode — asked every time.** AskUserQuestion, header "Mode", options = the five
+   release modes with the repo's configured mode FIRST (as recommended); the table lives in
+   `ship-config/references/policy.md` — point at it, never restate it. Onboard first when the
+   config is missing (`--policy-missing` → `ship-config`). A mode that stops at Branch backup
+   or Dev push leaves nothing obtainable by installers — say so when the user picks one.
 4. **Run it.** `cd` to the canonical checkout FIRST, as its own foreground call — the reap
    refuses a shell standing inside the worktree it deletes. Then launch the ship in the
    background to a FRESH log per run, and in the same response launch the vendored watcher on
@@ -62,8 +62,8 @@ the verdicts. It does not re-implement any loop step.
 - Never force-push; a published tag that is wrong moves only with the user's explicit
   approval (delete + recreate), otherwise fix forward in the next version.
 - **Preparing the next release while its predecessor is still in review.** If release B must contain release A and B's branch is already pushed, merge A's branch into B (never rebase B: it is published) and run B's gate and review in parallel. Gate B's ship on A's TAG existing (`git ls-remote --tags`), never on A's branch; after A ships, merge the default branch into B once more and re-gate if A's tip moved. The ship's own rebase onto the default branch then drops the merge commit and the already-shipped commits by itself.
-- Ask the depth question every time — an earlier "you may push" does not cover merge,
-  tag or release.
+- Ask the release-mode question every time — an earlier "you may push" does not cover the
+  merge, tag or release the repo's deeper modes perform.
 - No known errors at release (user rule 2026-11-01): the full gate suite runs on the
   exact tree being tagged; a pre-existing failure found mid-work is fixed or the release
   is held — never shipped around, and never shipped as a "known issue" note.
