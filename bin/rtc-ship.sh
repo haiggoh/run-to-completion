@@ -1760,7 +1760,10 @@ if [ "$1" = --set-hold ]; then
 fi
 if [ "$1" = --record-dogfood ]; then
   [ $# -eq 3 ] || { usage >&2; exit 2; }
-  cmd_record_dogfood "$2" "$3"; exit $?
+  # Resolve a caller-relative evidence path BEFORE the prelude cd's into the worktree (M2 F6).
+  ev=$3
+  if [ -f "$ev" ]; then ev=$(cd "$(dirname "$ev")" && pwd)/$(basename "$ev"); fi
+  cmd_record_dogfood "$2" "$ev"; exit $?
 fi
 if [ "$1" = --lift-hold ]; then
   [ $# -eq 2 ] || { usage >&2; exit 2; }
@@ -1876,7 +1879,7 @@ if [ "$MODE" = branch-backup ]; then
   # || true: grep -vc exits 1 when the count is 0; under set -e that would kill the ship silently.
   n_uncommitted=$(git status --porcelain -uall | grep -vc ' .rtc/HOLD$' || true)
 else
-  dirty=$(git status --porcelain -uall | grep -v ' .rtc/HOLD$' || true)
+  dirty=$(git status --porcelain -uall | grep -v ' \.rtc/HOLD$' || true)
   [ -z "$dirty" ] || { echo "✖ $WT is dirty" >&2; exit 1; }
 fi
 BR=$(git branch --show-current)

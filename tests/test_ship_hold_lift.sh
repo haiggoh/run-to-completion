@@ -96,6 +96,30 @@ is "  HOLD is gone from HEAD" "1" "$(git -C "$D/wt" cat-file -e HEAD:.rtc/HOLD 2
 has "  the lift commit carries the receipt trailer" "$(git -C "$D/wt" log -1 --format=%B)" "Rtc-Dogfood-Receipt: $HEAD_BEFORE"
 is "  a following full-ship exits 0" "0" "$(ship "$D" 0.2.0 'second')"
 
+echo "== a hand-removed HOLD with a trailer but the WRONG parent is refused (M2 F4) =="
+D="$TMP/l10"; rehearse "$D"; run "$D" --set-hold "$D/wt" 'waiting' >/dev/null
+( cd "$D/wt" && git rm -q .rtc/HOLD \
+    && git commit -qm 'remove hold by hand' -m "Rtc-Dogfood-Receipt: 0000000000000000000000000000000000000000" )
+is "full-ship exits 1" "1" "$(ship "$D" 0.2.0 'second')"
+has "  the refusal names the hand removal" "$(cat "$D/out")" "removed by hand"
+
+echo "== record-dogfood on a dirty worktree: exit 1, no receipt (M2 F4) =="
+D="$TMP/l11"; rehearse "$D"
+printf 'uncommitted\n' >> "$D/wt/CHANGELOG.md"
+printf 'notes\n' > "$D/ev"
+is "exit 1" "1" "$(run "$D" --record-dogfood "$D/wt" "$D/ev")"
+is "  no receipt written" "1" "$([ -f "$(receipt_of "$D" feat/ship)" ] && echo 0 || echo 1)"
+
+echo "== set-hold with a diverged origin/<br>: exit 1, never forced (M2 F4) =="
+D="$TMP/l12"; rehearse "$D"
+( cd "$D/main" && git checkout -q -b tmpdiv && echo div >> CHANGELOG.md \
+    && git commit -qam div && git push -q origin tmpdiv:feat/ship \
+    && git checkout -q main && git branch -qD tmpdiv )
+DIVERGED=$(git -C "$D/origin.git" rev-parse refs/heads/feat/ship)
+is "exit 1" "1" "$(run "$D" --set-hold "$D/wt" 'waiting')"
+is "  origin/feat/ship sha unchanged (nothing forced)" "$DIVERGED" "$(git -C "$D/origin.git" rev-parse refs/heads/feat/ship)"
+is "  the hold IS committed locally" "0" "$(git -C "$D/wt" cat-file -e HEAD:.rtc/HOLD 2>/dev/null && echo 0 || echo 1)"
+
 echo "== a hand-removed HOLD (no trailer) is refused at the merge =="
 D="$TMP/l9"; rehearse "$D"; run "$D" --set-hold "$D/wt" 'waiting' >/dev/null
 ( cd "$D/wt" && git rm -q .rtc/HOLD && git commit -qm 'remove hold by hand' )
