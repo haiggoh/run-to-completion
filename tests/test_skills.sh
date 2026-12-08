@@ -158,12 +158,12 @@ check $r "gives a criterion for when a release is appropriate"
 
 # Tag and release are PUBLIC actions, so the standing confirmation rule has to reach them. A bare
 # "you may push" must not be readable as clearance for everything downstream of the push.
-r=0; grep -qiE 'ship.loop depth|named depth|through push, through tag' "$EU" || r=1
-check $r "ship-loop authorization is asked as a depth, not a bare push yes"
-r=0; grep -qiE 'depth' "$SKILLS/autopilot/SKILL.md" || r=1
-check $r "autopilot kickoff asks for the ship-loop depth"
-r=0; grep -qiE 'depth' "$SKILLS/run-to-completion/SKILL.md" || r=1
-check $r "the attended up-front pass asks for the ship-loop depth"
+r=0; grep -qiE 'ship.loop depth|named depth|release mode' "$EU" || r=1
+check $r "ship-loop authorization is asked to the repo's release mode, not a bare push yes"
+r=0; grep -qiE 'release mode' "$SKILLS/autopilot/SKILL.md" || r=1
+check $r "autopilot kickoff asks for the repo's release mode"
+r=0; grep -qiE 'release mode' "$SKILLS/run-to-completion/SKILL.md" || r=1
+check $r "the attended up-front pass asks for the repo's release mode"
 
 # The merge step and the pre-merge dogfood are the 0.6.0 additions. An installer resolves the
 # DEFAULT branch, so a pushed-but-unmerged change is not obtainable while every downstream step
@@ -187,14 +187,14 @@ check $r "names the version-gated refresh that exits 0 having copied nothing"
 r=0; grep -qiE 'edit the installed copy directly. Do not|derived state' "$EU" || r=1
 check $r "forbids editing the installed/derived copy"
 
-# The depth vocabulary is asked in three places and read in one. If merge is a depth in the loop
-# but not in the kickoff questions, a run gets cleared "through push" and stops short silently.
-r=0; grep -qiE 'through merge' "$EU" || r=1
-check $r "execute-unattended lists merge as a ship-loop depth"
-r=0; grep -qiE 'through merge|merge to the default branch' "$SKILLS/autopilot/SKILL.md" || r=1
-check $r "autopilot kickoff includes merge in the depth question"
-r=0; grep -qiE 'merge to the default branch' "$SKILLS/run-to-completion/SKILL.md" || r=1
-check $r "the attended up-front pass includes merge in the depth question"
+# The depth vocabulary was replaced by per-repo RELEASE MODES (design 2026-12-07). The ship loop is
+# now authorized to the repo's mode; the old cut-off phrases must not come back.
+r=0; grep -qiE "the repo's release mode" "$EU" || r=1
+check $r "execute-unattended authorizes the ship loop to the repo's release mode"
+r=0; grep -qiE 'release mode' "$SKILLS/autopilot/SKILL.md" || r=1
+check $r "autopilot kickoff authorizes to the repo's release mode"
+r=0; grep -qiE 'release mode' "$SKILLS/run-to-completion/SKILL.md" || r=1
+check $r "the attended up-front pass offers the repo's release mode"
 # Close-out must look for the specific shape: committed, pushed, and never landed.
 r=0; grep -qiE 'unmerged branch|branch consumers resolve' "$SKILLS/close-out-the-run/SKILL.md" || r=1
 check $r "close-out looks for work stranded on an unmerged branch"
@@ -238,6 +238,81 @@ for f in "$SKILLS"/*/; do
 done
 r=0; [ -z "$missing" ] || r=1
 check $r "every skills/ dir appears in README.md (missing:${missing:- none})"
+
+echo "== Case J: the ship policy has ONE home (ship-config/references/policy.md) =="
+# The option lists live only in policy.md (D5); the skills point at it; onboarding and the hold
+# flows are keyed on their numbered step headings so a second occurrence elsewhere cannot satisfy
+# them (D4).
+POL="$SKILLS/ship-config/references/policy.md"
+r=0; [ -f "$POL" ] || r=1; check $r "skills/ship-config/references/policy.md exists"
+for m in "Local-only" "Branch backup" "Dev push" "Pre-release" "Full ship"; do
+  r=0; grep -qF "$m" "$POL" 2>/dev/null || r=1; check $r "policy.md names the mode: $m"
+done
+for k in "Tags and releases" "Tags only" "Neither"; do
+  r=0; grep -qF "$k" "$POL" 2>/dev/null || r=1; check $r "policy.md names the mark: $k"
+done
+# the never-remembered rule sits UNDER the Local-only entry, not anywhere in the file
+r=0
+awk '/Local-only/{f=1} f && /never written/{ok=1} /^## /{if (f && !ok) exit 1} END{exit ok?0:1}' "$POL" 2>/dev/null || r=1
+check $r "the 'never written' rule sits under the Local-only entry"
+r=0; grep -qF 'umbrella' "$POL" 2>/dev/null && grep -qF 'fix' "$POL" 2>/dev/null || r=1
+check $r "policy.md holds the lint/real-bug table (umbrella | fix)"
+SC="$SKILLS/ship-config/SKILL.md"
+r=0; grep -qF -- '--policy-missing' "$SC" 2>/dev/null || r=1; check $r "ship-config's Onboard step names --policy-missing"
+r=0; grep -qF 'only the missing keys' "$SC" 2>/dev/null || r=1; check $r "onboarding asks only the missing keys"
+r=0; grep -qF 'release-shaped dogfood' "$SC" 2>/dev/null || r=1; check $r "the Lift step names the release-shaped dogfood"
+r=0; grep -qF -- '--record-dogfood' "$SC" 2>/dev/null || r=1; check $r "the Lift step runs --record-dogfood"
+r=0; grep -qF 'own message' "$SC" 2>/dev/null || r=1; check $r "the Lift step requires the user's own message"
+# D5 DETECT: the mode table appears in NO other shipped surface
+r=0; [ "$(grep -rlF '| Branch backup |' "$SKILLS" "$ROOT/hooks" "$ROOT/README.md" 2>/dev/null | tr '\n' ' ')" = "$POL " ] || r=1
+check $r "the mode table lives only in policy.md (grep -rl '| Branch backup |')"
+
+echo "== Case K: the run skills point at the ship policy (design 2026-12-07) =="
+# Keyed on the NUMBERED steps (D4), not on any occurrence of a phrase. step_block extracts one
+# numbered step's text so a second mention elsewhere cannot satisfy the check.
+step_block() {  # step_block <file> <section-heading-regex> <n> — the n-th numbered step INSIDE that section
+  awk -v re="$2" -v n="$3" '
+    $0 ~ re { insec=1 }
+    insec && /^[0-9]+\./ { i++ }
+    insec { if (i == n) print }
+  ' "$1"
+}
+RTC="$SKILLS/run-to-completion/SKILL.md"; AP="$SKILLS/autopilot/SKILL.md"
+SHIP="$SKILLS/ship/SKILL.md"; CLOSE="$SKILLS/close-out-the-run/SKILL.md"
+s1=$(step_block "$RTC" 'If the user takes the mode' 1)
+r=0; grep -qF -- '--policy-missing' <<<"$s1" || r=1
+check $r "run-to-completion step 1 detects missing config via --policy-missing"
+r=0; grep -qF 'ship-config/references/policy.md' "$RTC" || r=1
+check $r "run-to-completion points at the policy reference"
+s3=$(step_block "$AP" '^## Kickoff' 3)
+r=0; grep -qF 'never stored' <<<"$s3" || r=1
+check $r "autopilot step 3 asks the run-scoped real-bug question (never stored)"
+r=0; grep -qF 'onboard this repo' <<<"$s3" || r=1
+check $r "a repo met mid-run is onboarded, not guessed (G1: onboard this repo)"
+r=0; grep -qF 'ship-config/references/policy.md' "$AP" || r=1
+check $r "autopilot points at the policy reference"
+s3=$(step_block "$SHIP" '^## The flow' 3)
+r=0; grep -qF 'release mode' <<<"$s3" || r=1
+check $r "ship step 3 offers the release modes (repo's first)"
+r=0; grep -qiE 'every time' <<<"$s3" || r=1
+check $r "ship still asks the mode question every time"
+r=0; grep -qF 'ship-config/references/policy.md' "$SHIP" || r=1
+check $r "ship points at the policy reference"
+r=0; grep -qF "the repo's release mode" "$EU" || r=1
+check $r "execute-unattended authorizes to the repo's release mode"
+r=0; grep -qF 'ship-config/references/policy.md' "$EU" || r=1
+check $r "execute-unattended points at the policy reference"
+# close-out: deferred real bugs FIRST in the wrap, and a held branch is never "pushed but never landed"
+r=0; dl=$(grep -niF 'deferred real bugs' "$CLOSE" | head -1 | cut -d: -f1); wl=$(grep -nF 'A GATED list' "$CLOSE" | head -1 | cut -d: -f1)
+[ -n "$dl" ] && [ -n "$wl" ] && [ "$dl" -lt "$wl" ] || r=1
+check $r "close-out lists deferred real bugs before the gated list"
+r=0; grep -qF 'held for release approval' "$CLOSE" || r=1
+check $r "a held branch is reported held, not unlanded"
+r=0; grep -qF 'ship-config/references/policy.md' "$CLOSE" || r=1
+check $r "close-out points at the policy reference"
+# the old depth cut-off phrase stays dead
+r=0; [ "$(grep -r 'through push / through merge' "$SKILLS" 2>/dev/null | wc -l | tr -d ' ')" = "0" ] || r=1
+check $r "the depth cut-off phrase is gone everywhere"
 
 echo; echo "PASS=$pass FAIL=$fail"
 [ "$fail" -eq 0 ]

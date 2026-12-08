@@ -176,14 +176,17 @@ known-good version after a bad release.
 The ship loop makes this sharper rather than looser, because its own later steps
 publish: a merge to the default branch makes the change obtainable by everyone, and
 a pushed tag and a cut release are both visible and awkward to retract.
-So the scope is asked as a **depth** — cleared through push, through merge to
-the default branch, through tag, or through release — instead of a bare yes to
-"may you push", which settles nothing about what comes after it. Push and merge
-are separate depths because the gap between them is where "shipped" gets claimed
-too early: a pushed branch affects nobody, while landing it on the default branch
-is what makes the change obtainable. Where the depth stops, the loop stops with it: the
-remaining steps are recorded as a gate, and the run says which step it stopped at
-rather than calling the item done.
+So the scope is asked as the repo's **release mode** — branch backup, dev push,
+pre-release, or full ship — remembered per repo in `rtc-ship.json` and onboarded
+through the `ship-config` skill, instead of a bare yes to "may you push", which
+settles nothing about what comes after it. A backup-only or dev-push mode is
+still the gap where "shipped" gets claimed too early: a pushed branch affects
+nobody, while landing it on the default branch is what makes the change
+obtainable. Where the mode stops, the loop stops with it: the remaining steps are
+recorded as a gate, and the run says which step it stopped at rather than calling
+the item done. The mode table, the release marks and the rules for bugs found
+along the way live in `skills/ship-config/references/policy.md` — point at it,
+never restate it.
 
 ## Shipping a release: `rtc-ship.sh`
 
