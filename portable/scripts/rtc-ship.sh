@@ -48,6 +48,13 @@
 #                   branches (reaping is the default).
 #                   "require_default_branch_checkout": true (RECOMMENDED) refuses to ship unless the
 #                   canonical checkout is clean on the default branch; unset, the ship goes around it.
+#                   "python_floor": "3.9" — the suite must also pass on a Python 3.9: a
+#                   "python floor (3.9)" gate runs right after the tests gate, with a shim dir
+#                   putting that interpreter first on PATH (RTC_FLOOR_PYTHON=<bin> exported);
+#                   "python_floor_test_cmd" defaults to test_cmd. "shell_floor": "3.2" does the same
+#                   for /bin/bash ("shell floor (bash 3.2)" gate, shim names bash + sh,
+#                   "shell_floor_test_cmd"). Unset = off. A declared floor with no matching
+#                   interpreter FAILS with a root-free install hint, never skips quietly.
 #                   "extra_version_surfaces": [...] — extra files whose version token the gate reads
 #                   AND --bump-versions writes through ONE shared resolver (bin/rtc_version_surface.py):
 #                   {"path": <rel>, "kind": "json"|"toml-package"|"cargo-lock",
@@ -99,6 +106,12 @@
 #   RTC_BACKUP_DIR      where uncommitted files are backed up before their worktree is reaped
 #                       (default $HOME/.claude/backups/worktrees); a backup that cannot be written
 #                       KEEPS the worktree
+#   RTC_PYTHON_FLOOR_BIN    interpreter override for the python_floor gate. SET but not executable,
+#                           or printing a different major.minor, exits 2 naming the variable.
+#   RTC_PYTHON_FLOOR=0      skip the python floor gate this run, printing the SKIPPED line.
+#   RTC_FLOOR_SYSTEM_PYTHON test seam: the system-python candidate (default /usr/bin/python3).
+#   RTC_SHELL_FLOOR_BIN     same rules as RTC_PYTHON_FLOOR_BIN, for the shell_floor gate.
+#   RTC_SHELL_FLOOR=0       skip the shell floor gate this run, printing the SKIPPED line.
 #   RTC_SHIP_LOG_DIR    where each phase's full output is kept: rebase, pre-package, the upload
 #                       (default ${TMPDIR:-/tmp}/rtc-ship-logs/<repo>-<version>); a failing phase
 #                       prints its verdict and the last 15 lines either way
@@ -121,6 +134,8 @@ T0=${SECONDS:-0}
 BG_RC=""   # set by watch_gate once a watched sibling gate (<bg-pid>) has been reaped; gates() reads it
 FF=1       # the fail-fast policy (fail_fast()); gates() resolves it at the door before any fork
 PF_PID=""  # the running pre-flight's pid — the only pid fail-fast may cancel
+FLOOR_SHIM_DIRS=""  # floor_gate registers each shim dir here; the EXIT trap removes them
+trap floor_shim_cleanup EXIT
 phase() { printf '[%4ss] %s\n' "$((SECONDS - T0))" "$*"; }
 # A phase whose output goes to /dev/null cannot be judged from the log: "ran quietly" and "died
 # silently, having done nothing" print the same nothing. fa-ship.sh learned this on 2026-10-26 on its
@@ -460,6 +475,173 @@ baseline_classify() {  # baseline_classify <label> <failed-log> — RTC_BASELINE
   rm -rf "$tmp"
   if [ -n "$old_trap" ]; then eval "$old_trap"; else trap - EXIT; fi
   return 0
+}
+
+# ----------------------------------------------------------------------------------------------
+# Floor gates: the interpreter floor a repo DECLARES (rtc-ship.json "python_floor" / "shell_floor")
+# is the floor the suite must actually pass on. The last layer is visible: a declared floor with
+# no matching interpreter FAILS with a root-free install hint, never skips quietly (Do-not 2).
+# ----------------------------------------------------------------------------------------------
+
+floor_python() {  # floor_python <ver> — print an interpreter whose major.minor is <ver> (rc 0);
+                  # rc 1 when none is found; rc 2 when RTC_PYTHON_FLOOR_BIN is SET but invalid —
+                  # an explicit override that does not deliver fails loudly, never falls through.
+  local ver=$1 bin got tried=""
+  if [ -n "${RTC_PYTHON_FLOOR_BIN:-}" ]; then
+    bin=$RTC_PYTHON_FLOOR_BIN
+    if [ ! -x "$bin" ]; then
+      echo "✖ RTC_PYTHON_FLOOR_BIN is set to '$bin' but it is not executable — fix the override or unset it" >&2
+      return 2
+    fi
+    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || got=""
+    if [ "$got" != "$ver" ]; then
+      echo "✖ RTC_PYTHON_FLOOR_BIN '$bin' is $got, python_floor is $ver — fix the override or unset it" >&2
+      return 2
+    fi
+    printf '%s\n' "$bin"; return 0
+  fi
+  if command -v uv >/dev/null 2>&1; then
+    tried="$tried uv-python-find($ver)"
+    bin=$(uv python find "$ver" 2>/dev/null) || bin=""
+    if [ -n "$bin" ] && [ -x "$bin" ]; then
+      got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || got=""
+      if [ "$got" = "$ver" ]; then printf '%s\n' "$bin"; return 0; fi
+    fi
+  fi
+  bin=${RTC_FLOOR_SYSTEM_PYTHON:-/usr/bin/python3}
+  tried="$tried $bin"
+  if [ -x "$bin" ]; then
+    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || got=""
+    if [ "$got" = "$ver" ]; then printf '%s\n' "$bin"; return 0; fi
+  fi
+  bin=$(command -v "python$ver" 2>/dev/null) || bin=""
+  if [ -n "$bin" ]; then
+    tried="$tried python$ver"
+    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || got=""
+    if [ "$got" = "$ver" ]; then printf '%s\n' "$bin"; return 0; fi
+  fi
+  echo "no interpreter found (tried:$tried); root-free install: uv python install $ver" >&2
+  return 1
+}
+
+floor_shell() {  # floor_shell <ver> — /bin/bash (or the RTC_SHELL_FLOOR_BIN override) counts only
+                 # when BASH_VERSINFO is <ver>. Same rc vocabulary as floor_python.
+  local ver=$1 bin got
+  if [ -n "${RTC_SHELL_FLOOR_BIN:-}" ]; then
+    bin=$RTC_SHELL_FLOOR_BIN
+    if [ ! -x "$bin" ]; then
+      echo "✖ RTC_SHELL_FLOOR_BIN is set to '$bin' but it is not executable — fix the override or unset it" >&2
+      return 2
+    fi
+    got=$("$bin" -c 'echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null) || got=""
+    if [ "$got" != "$ver" ]; then
+      echo "✖ RTC_SHELL_FLOOR_BIN '$bin' is bash $got, shell_floor is $ver — fix the override or unset it" >&2
+      return 2
+    fi
+    printf '%s\n' "$bin"; return 0
+  fi
+  bin=/bin/bash
+  got=$("$bin" -c 'echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null) || got=""
+  if [ "$got" = "$ver" ]; then printf '%s\n' "$bin"; return 0; fi
+  echo "no interpreter found (tried /bin/bash = bash ${got:-unknown}); shell_floor is $ver — set RTC_SHELL_FLOOR_BIN to a bash $ver" >&2
+  return 1
+}
+
+floor_gate() {  # floor_gate <label> <log> <bin> <cmd> <shim-name>... — run <cmd> through gate_once
+                # with a fresh mktemp -d dir of <shim-name> → <bin> symlinks FIRST on PATH, so the
+                # floor interpreter is what the gate's command resolves (python3/python or bash/sh —
+                # this Mac's brew bash 5.3 must never satisfy a bash 3.2 floor, Do-not 8). Exports
+                # RTC_FLOOR_PYTHON / RTC_FLOOR_SHELL = <bin>. The shim dir is removed once the gate
+                # has been waited on, and by the EXIT trap whatever happens.
+  local label=$1 log=$2 bin=$3 cmd=$4; shift 4
+  local shim_dir name gcmd grc=0
+  shim_dir=$(mktemp -d) || return 1
+  FLOOR_SHIM_DIRS="$FLOOR_SHIM_DIRS $shim_dir"
+  for name in "$@"; do
+    ln -s "$bin" "$shim_dir/$name" || { rm -rf "$shim_dir"; return 1; }
+  done
+  gcmd="export PATH=$(printf '%q' "$shim_dir"):\$PATH"
+  case " $* " in *" python3 "*|*" python "*) gcmd="$gcmd; export RTC_FLOOR_PYTHON=$(printf '%q' "$bin")" ;; esac
+  case " $* " in *" bash "*|*" sh "*)         gcmd="$gcmd; export RTC_FLOOR_SHELL=$(printf '%q' "$bin")"  ;; esac
+  gcmd="$gcmd; $cmd"
+  gate_once "$label" "$log" "$gcmd" "$PF_PID" || grc=$?
+  rm -rf "$shim_dir"
+  return "$grc"
+}
+
+floor_gates() {  # floor_gates <logdir> — the python_floor and shell_floor gates, serially after the
+                 # tests gate. rc: 0 (off or passed), 1 (a gate failure — FLOOR_FAIL_LABEL /
+                 # FLOOR_FAIL_LOG name it, the same failed_label/failed_log path as tests (config)),
+                 # 2 (config error: a SET but invalid override, or a bad skip value).
+  local d=$1 kind ver label bin cmd log errf frc wrc skip skip_env
+  FLOOR_FAIL_LABEL=""; FLOOR_FAIL_LOG=""; FLOOR_STALL_SEEN=0; FLOOR_STALLS_RECOVERED=""
+  for kind in python shell; do
+    ver=$(cfg_get "${kind}_floor" "")
+    [ -n "$ver" ] || continue
+    case $kind in
+      python) label="python floor ($ver)"; skip=${RTC_PYTHON_FLOOR:-}; skip_env=RTC_PYTHON_FLOOR ;;
+      shell)  label="shell floor (bash $ver)"; skip=${RTC_SHELL_FLOOR:-}; skip_env=RTC_SHELL_FLOOR ;;
+    esac
+    if [ -n "$skip" ] && [ "$skip" != 0 ]; then
+      echo "✖ ${skip_env} must be 0 (skip) or unset, got '$skip'" >&2; return 2
+    fi
+    if [ "$skip" = 0 ]; then
+      case $kind in
+        python) phase "python floor: SKIPPED by RTC_PYTHON_FLOOR=0" ;;
+        shell)  phase "shell floor: SKIPPED by RTC_SHELL_FLOOR=0" ;;
+      esac
+      continue
+    fi
+    log="$d/floor-$kind"; errf="$d/floor-$kind.err"
+    frc=0; bin=""
+    case $kind in
+      python) bin=$(floor_python "$ver" 2>"$errf") || frc=$? ;;
+      shell)  bin=$(floor_shell "$ver" 2>"$errf") || frc=$? ;;
+    esac
+    if [ "$frc" = 2 ]; then cat "$errf" >&2; return 2; fi
+    if [ "$frc" != 0 ] || [ -z "$bin" ]; then
+      # A declared floor with NO interpreter on this machine is a FAILURE, never a quiet skip
+      # (Do-not 2): the only skip is <KIND>_FLOOR=0, and it prints.
+      cat "$errf" >"$log" 2>/dev/null || :
+      phase "✖ $label FAILED — $(head -1 "$errf" 2>/dev/null)"
+      FLOOR_FAIL_LABEL=$label; FLOOR_FAIL_LOG=$log
+      return 1
+    fi
+    cmd=$(cfg_get "${kind}_floor_test_cmd" "")
+    [ -n "$cmd" ] || cmd=$(cfg_get "test_cmd" "")
+    timeout_vs_stall_warn "$label" "$cmd"
+    case $kind in
+      python) floor_gate "$label" "$log" "$bin" "$cmd" python3 python ;;
+      shell)  floor_gate "$label" "$log" "$bin" "$cmd" bash sh ;;
+    esac
+    wrc=$GATE_RC
+    if [ "$GATE_RECOVERED" = 1 ]; then
+      FLOOR_STALLS_RECOVERED="$FLOOR_STALLS_RECOVERED $label"
+      phase "$label: pass (after one recovered stall)"
+    elif [ "$wrc" = 125 ]; then
+      FLOOR_FAIL_LABEL=$label; FLOOR_FAIL_LOG=$log
+      phase "✖ fail-fast: cancelled $label after pre-flight gates failed (RTC_FAIL_FAST=0 runs every gate)"
+      return 1
+    elif [ "$wrc" = 0 ]; then
+      phase "$label: pass"
+    elif [ "$wrc" = 124 ]; then
+      FLOOR_STALL_SEEN=1; FLOOR_FAIL_LABEL=$label; FLOOR_FAIL_LOG=$log
+      phase "✖ $label STALLED — diagnosis in $log.stall"
+      return 1
+    else
+      FLOOR_FAIL_LABEL=$label; FLOOR_FAIL_LOG=$log
+      phase "✖ $label FAILED"
+      grep -E "FAIL|✖" "$log" | head -10 >&2 || :
+      return 1
+    fi
+  done
+  return 0
+}
+
+floor_shim_cleanup() {  # the EXIT half of floor_gate's cleanup: a killed run must not leak the
+                        # shim dirs the floor gates' PATH pointed at
+  local d
+  for d in $FLOOR_SHIM_DIRS; do rm -rf "$d" 2>/dev/null || :; done
 }
 
 # ----------------------------------------------------------------------------------------------
@@ -1158,6 +1340,22 @@ gates() {
     else pyt=(python3 -m pytest); fi
     pcmd=$(printf '%q ' "${pyt[@]}")"-q tests -p no:cacheprovider -n $workers"
     names+=(main); pids+=(launch)
+  fi
+  # The floor gates (rtc-ship.json "python_floor" / "shell_floor"): the suite must also pass on
+  # the declared interpreter floor, run UNDER that interpreter. Serial, right after the tests
+  # gate, through the same gate_once / failed_label / fail-fast path as tests (config) — a floor
+  # failure is an ordinary gate failure; a declared floor with no interpreter on the machine
+  # FAILS with a root-free install hint, never skips quietly (Do-not 2).
+  if [ "$rc" = 0 ]; then
+    local frc=0
+    floor_gates "$d" || frc=$?
+    if [ "$frc" = 2 ]; then return 2; fi
+    if [ "$frc" != 0 ]; then
+      rc=1; failed_label="$FLOOR_FAIL_LABEL"; failed_log="$FLOOR_FAIL_LOG"
+      if [ "$FLOOR_STALL_SEEN" = 1 ]; then stall_seen=1; fi
+      if [ -n "$FLOOR_STALLS_RECOVERED" ]; then stalls_recovered="$stalls_recovered$FLOOR_STALLS_RECOVERED"; fi
+      ff_cancel_pf "$failed_label"
+    fi
   fi
   local i
   for i in "${!pids[@]}"; do

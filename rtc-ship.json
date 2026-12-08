@@ -8,6 +8,8 @@
   "assets": "",
   "refresh_plugin": "run-to-completion",
   "test_workers": 4,
+  "_comment_floors": "The suite must also pass under the shell floor: /bin/bash 3.2 on macOS (brew's bash 5.3 is first on PATH here, so the gate shims bash+sh). python_floor is unset: no python suite here.",
+  "shell_floor": "3.2",
   "default_branch": "main",
   "require_default_branch_checkout": true,
   "_comment_tests": "No pytest suite here: the tests are shell suites, so the gate runs them via a declared test_cmd, in parallel (GNU parallel exits with the number of failed jobs; 42s serial -> 32s, 2026-10-28). An UNCOLLECTED suite is a failure, never a pass.",

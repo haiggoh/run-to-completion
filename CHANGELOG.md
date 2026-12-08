@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-12-08 — interpreter floor gates (python_floor / shell_floor)
+
+### Added
+- **Opt-in floor gates in `bin/rtc-ship.sh`**: `rtc-ship.json` keys `python_floor` (`"3.9"`) and
+  `shell_floor` (`"3.2"`), each with a `<key>_test_cmd` defaulting to `test_cmd`. The gate runs
+  serially right after the tests gate through the same `gate_once` / fail-fast path, labelled
+  `python floor (3.9)` / `shell floor (bash 3.2)`, with a shim dir putting the floor interpreter
+  first on PATH (`python3`/`python` or `bash`/`sh`) and `RTC_FLOOR_PYTHON` / `RTC_FLOOR_SHELL`
+  exported. Unset key = gate off.
+- **A declared floor with no matching interpreter FAILS**, never skips quietly: the log names
+  `no interpreter found (tried …)` with the root-free hint `uv python install <ver>`. The only
+  skip is `RTC_PYTHON_FLOOR=0` / `RTC_SHELL_FLOOR=0`, and it prints its SKIPPED line.
+- **Explicit overrides fail loudly**: `RTC_PYTHON_FLOOR_BIN` / `RTC_SHELL_FLOOR_BIN` that are set
+  but not executable, or report a different `major.minor`, exit 2 naming the variable.
+  `RTC_FLOOR_SYSTEM_PYTHON` (default `/usr/bin/python3`) is the test seam for the system-python
+  candidate. Candidate order: override → `uv python find <ver>` → system python → `python<ver>`
+  on PATH; a candidate counts only when its reported `major.minor` equals the floor.
+- run-to-completion opts itself into `"shell_floor": "3.2"`: its own suite now also runs under
+  `/bin/bash` 3.2 in the gate (the shim matters here — brew's bash 5.3 is first on PATH).
+- Docs: the `--help` header (keys + env), `README.md` ("Floor gates"), `skills/ship-config/SKILL.md`.
+
+### Tests
+- New `tests/test_python_floor_gate.sh` (35 checks): off-when-unset, pass, fail,
+  missing-interpreter-fails with the hint, bad/wrong-version override exit 2, the PATH shim
+  (python3 and bash resolve into the shim dir, `RTC_FLOOR_PYTHON`/`RTC_FLOOR_SHELL` exported,
+  stub marker printed), `declare -A` RED under the real `/bin/bash` 3.2 with `echo ok` GREEN,
+  and both skip envs. Went RED before the gate existed (21 failures), green after (35/35);
+  all four plan mutations (drop the PATH shim; rc-0-with-empty-path; skip the version
+  comparison; shim bash → PATH bash) turn the matching checks RED, then were reverted.
+
 ## [1.10.0] — 2026-12-06 — the bump regenerates what embeds the version
 
 ### Added

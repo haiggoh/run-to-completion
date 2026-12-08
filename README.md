@@ -239,7 +239,7 @@ A repo configures the tool with two things, both inside the repo and both commit
   array of `{"path", "kind": "json"|"toml-package"|"cargo-lock", "key"?, "crate"?}` files whose
   version token the bump writes and the gate reads through ONE shared resolver,
   `bin/rtc_version_surface.py`), asset globs, the plugin to refresh and its marketplace (`refresh_plugin`, `refresh_marketplace`),
-  `default_branch`, `require_default_branch_checkout` (recommended — see below), the test command and worker count (`test_cmd`, `test_workers`), and `reap`
+  `default_branch`, `require_default_branch_checkout` (recommended — see below), the test command and worker count (`test_cmd`, `test_workers`), the interpreter floors (`python_floor`, `shell_floor`, each with a `<key>_test_cmd` defaulting to `test_cmd` — see "Floor gates" below), and `reap`
   (set `false` to permanently skip the post-release cleanup — see below).
 - **`.rtc/{pre-flight,pre-package,post-release}.sh`** — commands only that repo has. **Opt-in by
   presence**: a repo with no `.rtc/` directory is fully supported.
@@ -404,6 +404,26 @@ gate did not start are untouched.
 - `RTC_BASELINE=1` — see above.
 - `RTC_SKIP_TESTS=1` is **no longer the stall workaround** — the watchdog ends a stuck gate in
   bounded time, with a diagnosis file.
+
+### Floor gates
+
+A repo can declare the interpreter floor its suite must also pass on: `"python_floor": "3.9"`
+runs a `python floor (3.9)` gate and `"shell_floor": "3.2"` a `shell floor (bash 3.2)` gate,
+each right after the tests gate, through the same fail-fast path, with a shim dir putting the
+floor interpreter first on PATH (`python3`/`python`, or `bash`/`sh` — a brew bash must never
+satisfy a bash 3.2 floor) and `RTC_FLOOR_PYTHON` / `RTC_FLOOR_SHELL` exported. The command is
+`python_floor_test_cmd` / `shell_floor_test_cmd`, defaulting to `test_cmd`; for a pytest suite the
+recommended floor command is `uv run --no-project --python 3.9 --with pytest pytest -q tests`.
+Unset key = gate off.
+
+- A declared floor with **no matching interpreter fails the run** — never skips quietly. The log
+  says `no interpreter found (tried …)` with the root-free hint `uv python install <ver>`.
+  Candidate order: `RTC_PYTHON_FLOOR_BIN` → `uv python find <ver>` → `$RTC_FLOOR_SYSTEM_PYTHON`
+  (default `/usr/bin/python3`) → `python<ver>` on PATH; a candidate counts only when its
+  reported `major.minor` equals the floor.
+- The only skip is `RTC_PYTHON_FLOOR=0` / `RTC_SHELL_FLOOR=0`, and it prints its SKIPPED line.
+- `RTC_PYTHON_FLOOR_BIN` / `RTC_SHELL_FLOOR_BIN` are explicit overrides: set but not executable,
+  or reporting a different major.minor, **exits 2 naming the variable**.
 
 ### Exit codes
 
