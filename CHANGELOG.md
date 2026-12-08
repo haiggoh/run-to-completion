@@ -35,12 +35,31 @@
   now runs after it and only when it passed. A declared floor with neither `<kind>_floor_test_cmd`
   nor `test_cmd` ran an EMPTY command and passed vacuously; it now exits 2 naming the key.
 
+### Fixed — final review (2026-12-08; the reviewer reproduced 1–3 on macOS)
+- **A skipped floor no longer stamps the tree green.** `RTC_*_FLOOR=0` let the run pass AND wrote
+  the tree stamp, so the next run — without the skip — was served "already passed every gate" and
+  the red floor never ran. A run with a skipped floor is now never stamped, and says so.
+- **Floor config errors resolve at the door**, next to `stall_seconds` / `fail_fast`: a bad
+  `RTC_*_FLOOR` value, a SET but invalid `RTC_*_FLOOR_BIN`, or a floor with nothing to run exit 2
+  BEFORE the suite and the pre-flight start (a late exit 2 left the pre-flight running
+  unsupervised). "No interpreter found" stays a gate failure.
+- **The `python` shim name reaches Apple's system python.** `/usr/bin/python3` is an xcrun
+  trampoline that picks the tool from argv[0]: a symlink named `python` failed with rc 72
+  ("unable to find utility python") and could pop the CLT install dialog mid-gate. `python` is now
+  a two-line `exec <interpreter>` wrapper; `python3` stays a symlink.
+- The shell floor command's own TOP level now runs under the floor bash (`exec bash -c` through
+  the shim); before, only its child processes did.
+- A failure creating the shim dir is a FAILED floor gate, never the stale pass of the gate before
+  it. `python_floor` / `shell_floor` must be `"major.minor"` strings (a JSON number 3.10 read as
+  3.1): exit 2 naming the key. Under fail-fast, a pre-flight failure already reaped stops the
+  floors from starting.
+
 ### Tests
-- New `tests/test_python_floor_gate.sh` (44 checks): off-when-unset, pass, fail,
+- New `tests/test_python_floor_gate.sh` (57 checks): off-when-unset, pass, fail,
   missing-interpreter-fails with the hint, bad/wrong-version override exit 2, the PATH shim
   (python3 and bash resolve into the shim dir, `RTC_FLOOR_PYTHON`/`RTC_FLOOR_SHELL` exported,
   stub marker printed), `declare -A` RED under the real `/bin/bash` 3.2 with `echo ok` GREEN,
-  and both skip envs. Went RED before the gate existed (21 failures), green after (35/35);
+  and both skip envs. Went RED before the gate existed (21 failures), green after (35/35 at first; 57/57 with the QC and final-review checks — 11 of those RED on the code before the final-review fixes);
   all four plan mutations (drop the PATH shim; rc-0-with-empty-path; skip the version
   comparison; shim bash → PATH bash) turn the matching checks RED, then were reverted.
 

@@ -52,6 +52,8 @@ mkpystub() {  # mkpystub <path> <ver> — answers the version probe with <ver> a
   real=$(command -v python3)
   cat > "$p" <<STUB
 #!/bin/bash
+# like Apple's /usr/bin/python3 trampoline: xcrun picks the tool from argv[0], so the NAME python fails
+case "\$(basename "\$0")" in python) echo 'xcrun: error: unable to find utility "python"' >&2; exit 72 ;; esac
 case "\${1:-}" in
   --rtc-stub-id) echo "STUB-$v"; exit 0 ;;
   -c) case "\$2" in *version_info*) echo "$v"; exit 0 ;; esac ;;
@@ -107,6 +109,7 @@ p=$(command -v python3)
   readlink "$p"
   printf '%s\n' "${RTC_FLOOR_PYTHON:-}"
   python3 --rtc-stub-id 2>&1
+  python --rtc-stub-id 2>&1
 } > "$GATES_LOG/probe.out"
 exit 0
 PROBE
@@ -120,6 +123,8 @@ is "  python3 resolves to the stub through the shim" "$STUB39" "$l2"
 if [ "$l1" != "$AMBIENT_PY3" ]; then ok "  command -v python3 left the ambient PATH ($l1)"; else bad "  command -v python3 left the ambient PATH" "different from $AMBIENT_PY3" "$l1"; fi
 case ":$PATH:" in *":$(dirname "$l1" 2>/dev/null):"*) bad "  shim dir is not on the outer PATH" "not on PATH" "$(dirname "$l1" 2>/dev/null)" ;; *) ok "  shim dir is not on the outer PATH" ;; esac
 is "  stub marker printed through the shim" "STUB-3.9" "$l4"
+l5=$(sed -n 5p "$TMP/shim/log/probe.out" 2>/dev/null)
+is "  the python NAME reaches the interpreter too (Apple xcrun trampoline)" "STUB-3.9" "$l5"
 
 mkrepo "$TMP/skip" '{"tag_prefix":"v","test_cmd":"true","python_floor":"3.9"}'
 is "RTC_PYTHON_FLOOR=0: rc 0" "0" "$(gate "$TMP/skip" RTC_PYTHON_FLOOR=0)"
@@ -197,6 +202,36 @@ has "  floor gate ran after it" "$(out "$TMP/pygreen")" "python floor (3.9): pas
 mkrepo "$TMP/badskip" '{"tag_prefix":"v","test_cmd":"true","python_floor":"3.9"}'
 is "RTC_PYTHON_FLOOR=maybe: rc 2" "2" "$(gate "$TMP/badskip" RTC_PYTHON_FLOOR=maybe)"
 has "  names RTC_PYTHON_FLOOR" "$(out "$TMP/badskip")" "RTC_PYTHON_FLOOR must be 0"
+
+echo "== final review (2026-12-08) =="
+# 1: a skipped floor must never stamp the tree, or the skip outlives the run
+mkrepo "$TMP/skipstamp" '{"tag_prefix":"v","test_cmd":"true","shell_floor":"3.2","shell_floor_test_cmd":"exit 1"}'
+is "skipped red floor: rc 0" "0" "$(gate "$TMP/skipstamp" RTC_SHELL_FLOOR=0)"
+has "  says it is not stamped" "$(out "$TMP/skipstamp")" "NOT stamped"
+neq0 "next run without the skip: the red floor runs" "$(gate "$TMP/skipstamp")"
+lacks "  not served from a stamp" "$(out "$TMP/skipstamp")" "already passed every gate"
+# 2: floor CONFIG errors resolve at the door — before the suite or pre-flight launch
+mkrepo "$TMP/door" '{"tag_prefix":"v","test_cmd":"touch \"$GATES_LOG/tc-ran\"","python_floor":"3.9"}'
+mkdir -p "$TMP/door/.rtc"; printf '#!/bin/bash\nsleep 3; touch "$GATES_LOG/pf-ran"\n' > "$TMP/door/.rtc/pre-flight.sh"; chmod +x "$TMP/door/.rtc/pre-flight.sh"
+is "RTC_PYTHON_FLOOR=maybe: rc 2" "2" "$(gate "$TMP/door" RTC_PYTHON_FLOOR=maybe)"
+sleep 4
+if [ -e "$TMP/door/log/tc-ran" ]; then bad "  the tests gate did not run" "no tc-ran" "tc-ran exists"; else ok "  the tests gate did not run"; fi
+if [ -e "$TMP/door/log/pf-ran" ]; then bad "  no orphaned pre-flight" "no pf-ran" "pf-ran exists"; else ok "  no orphaned pre-flight"; fi
+lacks "  pytest repo, no floor command: pytest never ran" "$(out "$TMP/pyempty")" "pytest main"
+# 5: the shell floor command's OWN top level runs under the floor bash
+if [ "$b32" = "3.2" ]; then
+  mkrepo "$TMP/toplvl" '{"tag_prefix":"v","test_cmd":"true","shell_floor":"3.2","shell_floor_test_cmd":"declare -A x"}'
+  # declare -A ALONE: in a list the LAST statement's status wins, so "declare -A x; x[a]=1" exits 0 even on 3.2
+  neq0 "top-level declare -A under the floor: gate RED" "$(gate "$TMP/toplvl")"
+else
+  echo "  skip shell_floor top-level check: /bin/bash is '$b32', not 3.2"
+fi
+# 6: a floor value is a "major.minor" STRING — a JSON number 3.10 would read as 3.1
+mkrepo "$TMP/numfloor" '{"tag_prefix":"v","test_cmd":"true","python_floor":3.10}'
+is "python_floor as a number: rc 2" "2" "$(gate "$TMP/numfloor")"
+has "  names the key" "$(out "$TMP/numfloor")" "python_floor"
+mkrepo "$TMP/badfloor" '{"tag_prefix":"v","test_cmd":"true","shell_floor":"3.x"}'
+is "shell_floor '3.x': rc 2" "2" "$(gate "$TMP/badfloor")"
 
 printf '\npassed %d, failed %d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

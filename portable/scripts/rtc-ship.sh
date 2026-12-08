@@ -567,6 +567,46 @@ floor_shell() {  # floor_shell <ver> — /bin/bash (or the RTC_SHELL_FLOOR_BIN o
   return 1
 }
 
+floor_kind_cfg() {  # floor_kind_cfg <python|shell> — one floor's config into FK_VER FK_LABEL FK_SKIP
+                    # FK_SKIPENV FK_CMD (FK_VER empty = not declared). rc 2 = a CONFIG error, printed.
+  local kind=$1
+  FK_VER=$(cfg_get "${kind}_floor" ""); FK_SKIP=""; FK_CMD=""; FK_LABEL=""; FK_SKIPENV=""
+  [ -n "$FK_VER" ] || return 0
+  case $kind in
+    python) FK_LABEL="python floor ($FK_VER)"; FK_SKIP=${RTC_PYTHON_FLOOR:-}; FK_SKIPENV=RTC_PYTHON_FLOOR ;;
+    shell)  FK_LABEL="shell floor (bash $FK_VER)"; FK_SKIP=${RTC_SHELL_FLOOR:-}; FK_SKIPENV=RTC_SHELL_FLOOR ;;
+  esac
+  if [ -n "$FK_SKIP" ] && [ "$FK_SKIP" != 0 ]; then
+    echo "✖ ${FK_SKIPENV} must be 0 (skip) or unset, got '$FK_SKIP'" >&2; return 2
+  fi
+  [ "$FK_SKIP" = 0 ] && return 0
+  FK_CMD=$(cfg_get "${kind}_floor_test_cmd" "")
+  [ -n "$FK_CMD" ] || FK_CMD=$(cfg_get "test_cmd" "")
+  if [ -z "$FK_CMD" ]; then
+    # a pytest repo has no test_cmd: an empty floor command would pass having run nothing
+    echo "✖ ${kind}_floor is set but there is nothing to run on it: declare ${kind}_floor_test_cmd (or test_cmd) in rtc-ship.json" >&2
+    return 2
+  fi
+  return 0
+}
+
+floor_config_check() {  # gates()' door: every floor CONFIG error (rc 2) before anything launches —
+                        # a late `return 2` would orphan the running pre-flight (final review 2026-12-08)
+  local kind frc
+  for kind in python shell; do
+    floor_kind_cfg "$kind" || return 2
+    if [ -z "$FK_VER" ] || [ "$FK_SKIP" = 0 ]; then continue; fi
+    # a SET but invalid RTC_*_FLOOR_BIN is a config error; "no interpreter" (rc 1) stays a gate failure
+    frc=0
+    case $kind in
+      python) if [ -n "${RTC_PYTHON_FLOOR_BIN:-}" ]; then floor_python "$FK_VER" >/dev/null || frc=$?; fi ;;
+      shell)  if [ -n "${RTC_SHELL_FLOOR_BIN:-}" ]; then floor_shell "$FK_VER" >/dev/null || frc=$?; fi ;;
+    esac
+    if [ "$frc" = 2 ]; then return 2; fi
+  done
+  return 0
+}
+
 floor_gate() {  # floor_gate <label> <log> <bin> <cmd> <shim-name>... — run <cmd> through gate_once
                 # with a fresh mktemp -d dir of <shim-name> → <bin> symlinks FIRST on PATH, so the
                 # floor interpreter is what the gate's command resolves (python3/python or bash/sh —
@@ -575,15 +615,29 @@ floor_gate() {  # floor_gate <label> <log> <bin> <cmd> <shim-name>... — run <c
                 # has been waited on, and by the EXIT trap whatever happens.
   local label=$1 log=$2 bin=$3 cmd=$4; shift 4
   local shim_dir name gcmd grc=0
-  shim_dir=$(mktemp -d) || return 1
+  # an early failure is a FAILED gate, never the stale GATE_RC of the tests gate before it
+  shim_dir=$(mktemp -d) || { GATE_RC=1; GATE_RECOVERED=0; return 1; }
   FLOOR_SHIM_DIRS="$FLOOR_SHIM_DIRS $shim_dir"
   for name in "$@"; do
-    ln -s "$bin" "$shim_dir/$name" || { rm -rf "$shim_dir"; return 1; }
+    if [ "$name" = python ]; then
+      # the NAME python must not reach the interpreter as argv[0]: Apple's /usr/bin/python3 is an
+      # xcrun trampoline that picks the tool from argv[0] — "unable to find utility python",
+      # rc 72, and possibly the CLT install dialog mid-gate. A wrapper keeps argv[0] = <bin>.
+      { printf '#!/bin/sh\nexec %s "$@"\n' "$(printf '%q' "$bin")" > "$shim_dir/python" \
+          && chmod +x "$shim_dir/python"; } || { rm -rf "$shim_dir"; GATE_RC=1; GATE_RECOVERED=0; return 1; }
+    else
+      ln -s "$bin" "$shim_dir/$name" || { rm -rf "$shim_dir"; GATE_RC=1; GATE_RECOVERED=0; return 1; }
+    fi
   done
   gcmd="export PATH=$(printf '%q' "$shim_dir"):\$PATH"
   case " $* " in *" python3 "*|*" python "*) gcmd="$gcmd; export RTC_FLOOR_PYTHON=$(printf '%q' "$bin")" ;; esac
-  case " $* " in *" bash "*|*" sh "*)         gcmd="$gcmd; export RTC_FLOOR_SHELL=$(printf '%q' "$bin")"  ;; esac
-  gcmd="$gcmd; $cmd"
+  case " $* " in
+    *" bash "*|*" sh "*)
+      # exec through the shim: gate_once's own bash -c is the PATH bash, so without this the
+      # command's TOP level would run under brew's 5.x and only its children under the floor
+      gcmd="$gcmd; export RTC_FLOOR_SHELL=$(printf '%q' "$bin"); exec bash -c $(printf '%q' "$cmd")" ;;
+    *) gcmd="$gcmd; $cmd" ;;
+  esac
   gate_once "$label" "$log" "$gcmd" "$PF_PID" || grc=$?
   rm -rf "$shim_dir"
   return "$grc"
@@ -593,23 +647,15 @@ floor_gates() {  # floor_gates <logdir> — the python_floor and shell_floor gat
                  # tests gate. rc: 0 (off or passed), 1 (a gate failure — FLOOR_FAIL_LABEL /
                  # FLOOR_FAIL_LOG name it, the same failed_label/failed_log path as tests (config)),
                  # 2 (config error: a SET but invalid override, or a bad skip value).
-  local d=$1 kind ver label bin cmd log errf frc wrc skip skip_env
+  local d=$1 kind ver label bin cmd log errf frc wrc
   FLOOR_FAIL_LABEL=""; FLOOR_FAIL_LOG=""; FLOOR_STALL_SEEN=0; FLOOR_STALLS_RECOVERED=""
   for kind in python shell; do
-    ver=$(cfg_get "${kind}_floor" "")
-    [ -n "$ver" ] || continue
-    case $kind in
-      python) label="python floor ($ver)"; skip=${RTC_PYTHON_FLOOR:-}; skip_env=RTC_PYTHON_FLOOR ;;
-      shell)  label="shell floor (bash $ver)"; skip=${RTC_SHELL_FLOOR:-}; skip_env=RTC_SHELL_FLOOR ;;
-    esac
-    if [ -n "$skip" ] && [ "$skip" != 0 ]; then
-      echo "✖ ${skip_env} must be 0 (skip) or unset, got '$skip'" >&2; return 2
-    fi
-    if [ "$skip" = 0 ]; then
-      case $kind in
-        python) phase "python floor: SKIPPED by RTC_PYTHON_FLOOR=0" ;;
-        shell)  phase "shell floor: SKIPPED by RTC_SHELL_FLOOR=0" ;;
-      esac
+    floor_kind_cfg "$kind" || return 2   # already checked at the door; kept so this never runs unchecked
+    [ -n "$FK_VER" ] || continue
+    ver=$FK_VER; label=$FK_LABEL
+    if [ "$FK_SKIP" = 0 ]; then
+      phase "$kind floor: SKIPPED by $FK_SKIPENV=0"
+      FLOOR_SKIPPED=1   # gates() never stamps a tree whose floor was skipped
       continue
     fi
     log="$d/floor-$kind"; errf="$d/floor-$kind.err"
@@ -627,12 +673,7 @@ floor_gates() {  # floor_gates <logdir> — the python_floor and shell_floor gat
       FLOOR_FAIL_LABEL=$label; FLOOR_FAIL_LOG=$log
       return 1
     fi
-    cmd=$(cfg_get "${kind}_floor_test_cmd" "")
-    [ -n "$cmd" ] || cmd=$(cfg_get "test_cmd" "")
-    if [ -z "$cmd" ]; then
-      # a pytest repo has no test_cmd: an empty floor command would pass having run nothing
-      echo "✖ ${kind}_floor is set but there is nothing to run on it: declare ${kind}_floor_test_cmd (or test_cmd) in rtc-ship.json" >&2; return 2
-    fi
+    cmd=$FK_CMD
     timeout_vs_stall_warn "$label" "$cmd"
     case $kind in
       python) floor_gate "$label" "$log" "$bin" "$cmd" python3 python ;;
@@ -838,6 +879,11 @@ repo = load(os.environ["RTC_CFG_FILE"])
 extends = repo.get("extends") is not False
 df = os.environ["DEFAULTS_FILE"]
 tmpl = load(df) if (extends and os.path.isfile(df)) else {}
+import re
+for k in ("python_floor", "shell_floor"):
+    if k in repo and not (isinstance(repo[k], str) and re.match(r"^[0-9]+\.[0-9]+$", repo[k])):
+        sys.exit('✖ rtc-ship.json: "%s": %s is not a "major.minor" string such as "3.9" (a JSON number '
+                 '3.10 would read as 3.1)' % (k, json.dumps(repo[k])))
 vals = {}
 for k, allowed in ALLOWED.items():
     if k in repo:
@@ -1468,6 +1514,10 @@ gates() {
   ff=$(fail_fast) || return 2
   FF=$ff
   BG_RC=""
+  # The floor gates' CONFIG is resolved at the same door: a bad skip value, a SET but invalid
+  # RTC_*_FLOOR_BIN, or a floor with nothing to run is exit 2 BEFORE the suite or pre-flight start.
+  FLOOR_SKIPPED=0
+  floor_config_check || return 2
   # Worker count: env, then rtc-ship.json's test_workers, then 12. The config key was documented
   # and never read (2026-10-27) — a SET but invalid value now aborts rather than falling through.
   local workers src
@@ -1573,7 +1623,7 @@ gates() {
   # gate (config or pytest) PASSED, through the same gate_once / failed_label / fail-fast path as tests (config) — a floor
   # failure is an ordinary gate failure; a declared floor with no interpreter on the machine
   # FAILS with a root-free install hint, never skips quietly (Do-not 2).
-  if [ "$rc" = 0 ]; then
+  if [ "$rc" = 0 ] && ! { [ "$FF" = 1 ] && [ -n "$BG_RC" ] && [ "$BG_RC" != 0 ]; }; then
     local frc=0
     floor_gates "$d" || frc=$?
     if [ "$frc" = 2 ]; then return 2; fi
@@ -1621,6 +1671,11 @@ gates() {
     else
       rm -rf "$d"
     fi
+  elif [ "$rc" = 0 ] && [ "$FLOOR_SKIPPED" = 1 ]; then
+    # A skipped floor never stamps: the stamp would serve the NEXT run — without the skip — as
+    # green, and the declared floor would never run again for this tree (final review 2026-12-08).
+    phase "tests passed, but a floor gate was SKIPPED — NOT stamped, so the next run checks the floor"
+    if [ -n "$stalls_recovered" ]; then phase "⚠ recovered-stall artefacts kept in $d"; else rm -rf "$d"; fi
   elif [ "$rc" = 0 ] && [ -n "$stalls_recovered" ]; then
     # Green WITH a recovered stall: the tree IS stamped, but the first attempt's artefacts stay
     # on disk — the recovered line promised a diagnosis in <log>.attempt1.stall, and cleaning $d
