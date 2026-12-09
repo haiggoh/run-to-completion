@@ -20,6 +20,10 @@
   code (`rc=$?; echo "EXIT:$rc" >> "$L"; exit $rc`) — previously the watcher's notice always
   reported exit 0 no matter how the ship ended.
 
+## [1.13.0] — 2026-12-09
+
+- (release notes go here)
+
 ## [1.12.1] — 2026-12-09 — ship asks the release-mode question when the ship joins the plan
 
 ### Changed
