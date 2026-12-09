@@ -45,8 +45,11 @@ provision:
         make install
       fi
       /opt/bash-3.2/bin/bash --version
-      # floor user: no sudo, floor bash as login shell (idempotent across boots)
+      # floor user: no sudo, floor bash as login shell. `user: name: floor` makes lima's
+      # cloud-init create the account WITHOUT -m, so /home/floor can be missing — ensure it
+      # exists and is floor-owned or every install step fails (measured 2026-12-09).
       id floor >/dev/null 2>&1 || useradd -m -s /opt/bash-3.2/bin/bash floor
+      mkdir -p /home/floor && chown floor:floor /home/floor && chmod 755 /home/floor
       # curated PATH dir for the floor user: bash 3.2, sh, curl, tar, coreutils; no python3
       mkdir -p /opt/floor-bin
       for t in sh curl tar gzip gunzip sha256sum ldd ls cat cp mv rm mkdir rmdir touch ln echo printf env id uname date wc head tail tr sort uniq cut xargs chmod basename dirname sleep tee mktemp find diff comm sed grep awk; do
