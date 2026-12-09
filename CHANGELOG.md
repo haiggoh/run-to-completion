@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.13.1] — 2026-12-09 — floor lab linux profile fixes (VM ssh user, home dir, lab copy, controls split)
+
+### Fixed
+- **Floor lab, linux profile:** `lab/floor.yaml` now pins the instance ssh user
+  (`user: name: floor`) — without it `limactl shell` runs as the host-matching guest user,
+  so `HOME=/home/floor` is not writable and every install-chain step failed with
+  "Permission denied" (measured on a real rebuilt VM, 13/13 steps red). The provisioning now
+  also ensures `/home/floor` exists and is floor-owned (cloud-init creates the account without
+  `-m`). `bin/floor-sandbox.sh` checks `limactl shell <vm> -- id -un` against `--vm-user` /
+  `FLOOR_SANDBOX_VM_USER` (default `floor`) at startup and exits 2 naming both users on
+  mismatch; the lab dir is copied into the VM (`limactl copy` to the home parent — copying into
+  an existing dest nests `lab/lab`) and `STEPS_DIR` is repointed there, with the old dir wiped
+  first so reruns stay idempotent. The bash-3.2 controls moved from `install-chain.txt` to
+  `controls.txt` so the install chain exits 0 while `controls.txt` is expected to exit 1
+  (assoc.sh must fail under floor bash, plain.sh must pass). Added the PEP 723 proof fixture
+  (`lab/controls/pep723.py` + `lab/steps/python-route.txt`): `uv run --script` at the base
+  floor works on linux (pep723-ok 3.21) and macOS.
+
 ## [1.13.0] — 2026-12-09 — door kit + floor lab + ship-skill exit-code fix + door-kit ship gate
 
 ### Added
