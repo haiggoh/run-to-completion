@@ -530,6 +530,41 @@ untrusted folder stops at the trust prompt and never registers.
 
 Both commands support `--help`, and exit 2 on a usage error or an invalid override.
 
+## Floor lab
+
+`bin/floor-sandbox.sh` runs installer step-lists (or one `--probe` command) inside a restricted
+"floor" environment — fresh `HOME`, a curated `PATH`, `stdin=/dev/null`, and on macOS
+`DEVELOPER_DIR=/nonexistent` ("no CLT") — so an install route is tried exactly as an untouched Mac
+sees it. On linux the steps run inside the floor VM (`limactl shell`) created from
+`lab/floor.yaml`.
+
+```
+bin/floor-sandbox.sh macos lab/steps/install-chain.txt     # run a step list
+bin/floor-sandbox.sh linux lab/steps/alternatives.txt      # inside the floor VM
+bin/floor-sandbox.sh macos lab/steps/install-chain.txt --probe 'bash lab/controls/plain.sh'
+# -> one verdict line: WORKS|REASON|SILENT|CRASH <exit> <first stderr line>
+```
+
+- `lab/steps/install-chain.txt` — the documented root-free install chain (uv, pixi, mise/npm,
+  the Claude Code installer) plus the bash-3.2 probe controls; `lab/steps/alternatives.txt` —
+  alternative routes (micromamba, fnm) and bash ≥ 4 without root (`pixi global install bash`,
+  `mise use -g bash`, the pkgx installer + `pkgx bash@5 --version`). Each step's EXIT, new files
+  under `HOME`, and any password/sudo mentions are recorded in the run's `summary.txt`.
+- `lab/controls/assoc.sh` / `plain.sh` — known-bad / known-good bash probes: `assoc.sh` must CRASH
+  under the floor bash 3.2 (`declare -A`), `plain.sh` must WORK.
+- Verdict rules for `--probe`: exit 0 + non-empty stdout → `WORKS`; non-zero + stderr naming a
+  dependency or an install command → `REASON`; exit 0 + empty stdout, or non-zero with no stderr
+  → `SILENT`; anything else (a Python traceback, `command not found` for an internal file, bash
+  3.2's `declare: -A: invalid option`) → `CRASH`. The classifier has no fifth bucket, so nothing
+  unclassified can read as WORKS.
+- Exit status: `0` all steps green (probe: WORKS), `1` a step failed (probe: REASON/SILENT/CRASH),
+  `2` usage error, invalid override, or refusal (admin account on macOS, VM missing on Linux).
+- VM name, lab dir, workdir and the tool binaries (`limactl`, `dseditgroup`, floor-bin dir, VM
+  home, sandbox runner) come from flags / `FLOOR_SANDBOX_*` env vars with loud validation: a
+  SET-but-invalid override exits 2 naming the variable. `--help` lists them all.
+  `tests/test_floor_sandbox.sh` covers the harness with stubbed `limactl` / `dseditgroup` /
+  runner — no VM, no network.
+
 ## Tests
 
 ```

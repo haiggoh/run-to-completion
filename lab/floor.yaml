@@ -1,0 +1,52 @@
+# floor VM for bin/floor-sandbox.sh (linux profile) — see README "Floor lab".
+# Rebuild from scratch:  limactl delete <vm> && limactl create --name <vm> lab/floor.yaml
+# lima v2.3.1, installed from the GitHub release archive (sha256 79d2b6c3...198bc1,
+# verified against the release's own SHA256SUMS) into ~/.local/lima-2.3.1.
+# Debian image digest cross-checked against Debian's published SHA512SUMS
+# (cloud.debian.org .../20261130-2678/SHA512SUMS) and lima's own _images/debian-12 template.
+minimumLimaVersion: 2.0.0
+vmType: vz
+arch: aarch64
+images:
+  - location: "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-genericcloud-arm64-20261130-2678.qcow2"
+    arch: "aarch64"
+    digest: "sha512:6cc556b7227ef0b5f4025aef39789030d252ea919ff33e9187d6e3bb085f051a3c8fcef929bf80b8f8f8fdfe885d7c998d95326ab033e08d33e3213107c7be47"
+    variant: "genericcloud"
+cpus: 2
+memory: 4GiB
+disk: 20GiB
+mounts: []
+mountTypesUnsupported: [9p]
+provision:
+  - mode: system
+    script: |
+      #!/bin/bash
+      set -eux
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y --no-install-recommends curl ca-certificates build-essential autotools-dev bison
+      # bash 3.2.57 — final 3.2 patch level, the same line Apple ships as /bin/bash
+      if [ ! -x /opt/bash-3.2/bin/bash ]; then
+        cd /tmp
+        curl -fsSLO https://ftp.gnu.org/gnu/bash/bash-3.2.57.tar.gz
+        tar -xzf bash-3.2.57.tar.gz
+        cd bash-3.2.57
+        # bash 3.2.57 ships support/config.guess timestamped 2002-11-30 — no aarch64.
+        # Take current ones from Debian's own autotools-dev into support/
+        # (savannah cgit was TLS-unreachable from the guest).
+        cp /usr/share/misc/config.guess /usr/share/misc/config.sub support/
+        ./configure --prefix=/opt/bash-3.2
+        make -j"$(nproc)"
+        make install
+      fi
+      /opt/bash-3.2/bin/bash --version
+      # floor user: no sudo, floor bash as login shell (idempotent across boots)
+      id floor >/dev/null 2>&1 || useradd -m -s /opt/bash-3.2/bin/bash floor
+      # curated PATH dir for the floor user: bash 3.2, sh, curl, tar, coreutils; no python3
+      mkdir -p /opt/floor-bin
+      for t in sh curl tar gzip gunzip sha256sum ldd ls cat cp mv rm mkdir rmdir touch ln echo printf env id uname date wc head tail tr sort uniq cut xargs chmod basename dirname sleep tee mktemp find diff comm sed grep awk; do
+        src="$(command -v "$t" 2>/dev/null || true)"
+        if [ -n "$src" ]; then ln -sf "$src" "/opt/floor-bin/$t"; else echo "floor-bin: no source for $t" >&2; fi
+      done
+      ln -sf /opt/bash-3.2/bin/bash /opt/floor-bin/bash
+      ls -l /opt/floor-bin
