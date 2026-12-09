@@ -38,6 +38,7 @@ for sk in "$ROOT/skills/ship/SKILL.md" "$ROOT/portable/skills/ship/SKILL.md"; do
   has "$label: batched with the other known human questions" "$step3" "batched"
   has "$label: pre-flight gates run during the wait" "$step3" "--test-only"
   has "$label: and again right before the real run" "$step3" "right before the real run"
+  has "$label: a changed target is asked again" "$step3" "ask again before the launch"
 done
 
 echo "passed $pass, failed $fail"

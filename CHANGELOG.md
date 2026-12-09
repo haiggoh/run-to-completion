@@ -11,8 +11,9 @@
   user may have left. Measured 2026-12-08 on motion-pipeline 0.9.6: the question went out
   after the user had gone, about six idle hours followed, and meanwhile the hyperframes pin
   drifted, so the first attempt failed at pre-flight. Now: ask it during the wait, batched
-  with any other known human question, and run `--test-only` / `--versions-only` during the
-  wait and once more right before the real run. `tests/test_ship_mode_timing.sh` pins the
+  with any other known human question, and ask again if the repo, branch or version changes
+  afterwards; run `--test-only` (which includes the pre-flight pin checks) during the wait and
+  once more right before the real run. `tests/test_ship_mode_timing.sh` pins the
   clauses in step 3 of both the host and the portable skill.
 
 ## [1.12.0] — 2026-12-08 — interpreter floor gates (python_floor / shell_floor)

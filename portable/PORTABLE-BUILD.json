@@ -125,13 +125,13 @@
     "skills/execute-unattended/SKILL.md": "0f626ce5184cb806e989508e17281e96725601c9e8a569aaca195b73d744ceeb",
     "skills/run-to-completion/SKILL.md": "51753ca3d9b8584182462be1c0c815904418d90442b698e4624b634f3fbdc3a9",
     "skills/ship-config/SKILL.md": "4edbe78b3cba45c5c9a67551fa943e1f48b0aaff5b28b24d35cb62bdcb32a71c",
-    "skills/ship/SKILL.md": "917f4bc27825205e96d6dd97175009d40d0935f1f445b19b827ad36ee56f62c2",
+    "skills/ship/SKILL.md": "7797872ad66a5bc8db8a2a5f8fac2e428f64b31bf60547fb70778671ee9271dc",
     "skills/terminal-handoff/SKILL.md": "0dbf7be9bb8e7aeae1465c63e224c68d881328041e3a67fc65e3395534f99f0e",
     "skills/triage-for-autonomy/SKILL.md": "ad8acd73bfe3018711658bbb9f710e253b41011ef654ba0b376c36315ea77790",
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "47785ac9b3edcb356dc11009e811aed754bf0a4e",
+  "source_commit": "e23bff69d2a1fe4e2c227068db8a7e55be9fbd8a",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }
