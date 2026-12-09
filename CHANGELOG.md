@@ -19,6 +19,18 @@
   (assoc.sh must fail under floor bash, plain.sh must pass). Added the PEP 723 proof fixture
   (`lab/controls/pep723.py` + `lab/steps/python-route.txt`): `uv run --script` at the base
   floor works on linux (pep723-ok 3.21) and macOS.
+- **Fixed (final review):** finding 1 — the lab wipe and the `limactl copy` destination follow
+  `--vm-home` / `FLOOR_SANDBOX_VM_HOME` (`VM_LAB=$VM_HOME/lab`, copy to the `$VM_HOME/` parent)
+  instead of a hardcoded `/home/floor`; finding 4 — `STEPS_DIR` is repointed only when the steps
+  file lives under the lab dir, an ad-hoc steps file outside it keeps its host path; findings 5/6 —
+  the test stub allows only the exact `$VM_HOME/lab` wipe and execs only `env|bash|sh|true`,
+  refusing anything else; finding 7 — the repoint test uses a lab-layout fixture
+  (`<lab>/steps/steps.txt`) and asserts the exact `STEPS_DIR=<VM_HOME>/lab/steps` value;
+  finding 8 — wipe/copy assertions match the exact logged lines.
+  Documented, no behaviour change: finding 2 (`--runner` owns its environment — the VM user check
+  and lab copy are skipped; now stated in `--help` and the README "Floor lab" section);
+  finding 3 (copy destination is the home parent — comment already in place, now test-asserted);
+  finding 9 (no change).
 
 ## [1.13.0] — 2026-12-09 — door kit + floor lab + ship-skill exit-code fix + door-kit ship gate
 

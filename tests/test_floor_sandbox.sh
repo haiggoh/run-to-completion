@@ -8,7 +8,8 @@
 #
 # Cases: help_clean, unknown_flag, bad_profile, missing_steps, invalid_overrides_named,
 # admin_refused_exit2, steps_exit0_and_exit1, linux_vm_missing_exit2, linux_vm_present_stub,
-# runner_override_used, probe_verdicts, assoc_control_red_under_bash32.
+# lab_copy_wipe_vm_home_relative (exact logged lines), steps_dir_repoint_exact +
+# adhoc_steps_keep_host, runner_override_used, probe_verdicts, assoc_control_red_under_bash32.
 #
 # Usage: bash tests/test_floor_sandbox.sh [--help]
 set -uo pipefail
@@ -28,6 +29,7 @@ ok()  { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf '  FAIL %s\n     expected: %s\n     actual:   %s\n' "$1" "$2" "$3"; }
 is()  { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "$2" "$3"; fi; }
 has() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "contains: $3" "$2" ;; esac; }
+has_line() { if grep -qxF "$3" "$2"; then ok "$1"; else bad "$1" "exact line: $3" "$(cat "$2")"; fi; }
 
 mkdir -p "$TMP/bin"
 printf '#!/bin/sh\necho "NOT a member of admin"\nexit 1\n' > "$TMP/bin/dseditgroup-ok"
@@ -56,6 +58,7 @@ EOF
 chmod +x "$TMP/bin/"*
 printf '# steps\n# a comment\necho step-one-ok\n' > "$TMP/steps-ok.txt"
 mkdir -p "$TMP/lab/steps"
+# shellcheck disable=SC2016  # single quotes intentional: %%s must stay literal for the fixture
 printf '# steps\nprintf "STEPS_DIR=%%s\\n" "$STEPS_DIR"\n' > "$TMP/lab/steps/steps.txt"
 printf '# steps\ntrue\nexit 3\n'                  > "$TMP/steps-fail.txt"
 printf '#!/bin/bash\nprintf "Traceback (most recent call last):\\n  File \\"x\\", line 1\\nModuleNotFoundError: No module named foo\\n" >&2\nexit 1\n' > "$TMP/crash-traceback.sh"
@@ -109,6 +112,7 @@ FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-missing" sb linux "$TMP/steps-ok.txt" >/
 is "missing VM exits 2" 2 "$?"
 has "missing VM names the create route" "$(cat "$TMP/e")" "limactl create"
 mkdir -p "$TMP/floor-bin" "$TMP/vmhome"
+export STUB_VM_HOME="$TMP/vmhome"   # the stub allows only the exact wipe of $STUB_VM_HOME/lab
 for t in bash echo cat env; do
   if [ -x "/bin/$t" ]; then ln -sf "/bin/$t" "$TMP/floor-bin/$t"
   else ln -sf "/usr/bin/$t" "$TMP/floor-bin/$t"; fi
@@ -134,9 +138,27 @@ rm -rf "$TMP/wd"; : > "$TMP/copy.log"; : > "$TMP/shell.log"
 out=$(STUB_VM_USER=floor STUB_VM_HOME="$TMP/vmhome" STUB_COPY_LOG="$TMP/copy.log" STUB_SHELL_LOG="$TMP/shell.log" FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
   FLOOR_SANDBOX_LAB_DIR="$TMP/lab" FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/lab/steps/steps.txt" 2>"$TMP/e"); rc=$?
 is "linux run green with the lab copied in" 0 "$rc"
-has "lab dir copied to the VM home parent (copy nests inside an existing dest)" "$(cat "$TMP/copy.log")" ":$TMP/vmhome/"
-has "old lab wiped before the copy (no lab/lab nesting on reruns)" "$(cat "$TMP/shell.log")" "rm -rf $TMP/vmhome/lab"
-is "STEPS_DIR repointed exactly inside the VM lab" "STEPS_DIR=$TMP/vmhome/lab/steps" "$(cat "$TMP/wd"/step-01.out 2>/dev/null)"
+is "copy destination is the VM home PARENT — exact line (limactl copy nests lab inside an existing dest)" "copy $TMP/lab floor:$TMP/vmhome/" "$(cat "$TMP/copy.log")"
+has_line "old lab wiped before the copy — exact wipe line (no lab/lab nesting on reruns)" "$TMP/shell.log" "rm -rf $TMP/vmhome/lab"
+is "STEPS_DIR repointed to the exact in-VM steps dir (not a prefix)" "STEPS_DIR=$TMP/vmhome/lab/steps" "$(cat "$TMP/wd"/step-01.out 2>/dev/null)"
+
+rm -rf "$TMP/wd"; : > "$TMP/copy.log"; : > "$TMP/shell.log"
+# shellcheck disable=SC2016  # single quotes intentional: %%s must stay literal for the fixture
+printf '# steps\nprintf "STEPS_DIR=%%s\\n" "$STEPS_DIR"\n' > "$TMP/adhoc-steps.txt"
+out=$(STUB_VM_USER=floor STUB_COPY_LOG="$TMP/copy.log" STUB_SHELL_LOG="$TMP/shell.log" FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
+  FLOOR_SANDBOX_LAB_DIR="$TMP/lab" FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/adhoc-steps.txt" 2>"$TMP/e"); rc=$?
+is "ad-hoc steps file outside the lab dir still exits 0" 0 "$rc"
+is "ad-hoc steps file keeps its HOST STEPS_DIR (no repoint)" "STEPS_DIR=$(cd "$TMP" && pwd)" "$(cat "$TMP/wd"/step-01.out 2>/dev/null)"
+
+rm -rf "$TMP/wd"; : > "$TMP/copy.log"; : > "$TMP/shell.log"
+out=$(STUB_VM_USER=floor STUB_VM_HOME=/home/other STUB_COPY_LOG="$TMP/copy.log" STUB_SHELL_LOG="$TMP/shell.log" FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
+  sb linux --vm-home /home/other "$TMP/steps-ok.txt" 2>"$TMP/e"); rc=$?
+is "linux run green with --vm-home /home/other" 0 "$rc"
+is "copy targets the override home parent — exact line" "copy $ROOT/bin/../lab floor:/home/other/" "$(cat "$TMP/copy.log")"
+has_line "wipe follows VM_HOME, not a hardcoded /home/floor — exact line" "$TMP/shell.log" "rm -rf /home/other/lab"
+STUB_VM_HOME=/home/other "$TMP/bin/limactl-present" shell floor -- rm -rf /home/other 2>"$TMP/e"; rc=$?
+is "stub refuses an rm that is not the exact lab wipe" 9 "$rc"
+has "refusal names the refused command" "$(cat "$TMP/e")" "refusing rm"
 
 echo "== runner override replaces the built-in executor =="
 rm -rf "$TMP/wd"; export SANDBOX_MARKER="$TMP/marker"

@@ -63,7 +63,9 @@ Options:
   --runner PATH       replace the built-in per-line sandbox executor with this script (env
                       FLOOR_SANDBOX_RUNNER); called as `RUNNER <line>` with SANDBOX_KIND,
                       SANDBOX_HOME, SANDBOX_PATH, SANDBOX_STEPS_DIR exported, stdin=/dev/null;
-                      its exit code is the step's. When set, the linux VM check is skipped.
+                      its exit code is the step's. Intended contract: when set, the linux VM
+                      user check AND the lab-dir copy are skipped — a custom runner owns its
+                      whole environment, so STEPS_DIR keeps the host path.
 
 An env override that is SET but invalid (missing dir/file, not executable, empty name) exits 2
 naming the variable. An unknown option prints usage on stderr and exits 2.

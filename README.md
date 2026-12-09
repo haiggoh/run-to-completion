@@ -564,6 +564,10 @@ bin/floor-sandbox.sh macos lab/steps/install-chain.txt --probe 'bash lab/control
   SET-but-invalid override exits 2 naming the variable. `--help` lists them all.
   `tests/test_floor_sandbox.sh` covers the harness with stubbed `limactl` / `dseditgroup` /
   runner — no VM, no network.
+- `--runner PATH` replaces the built-in per-line executor (called as `RUNNER <line>` with the
+  `SANDBOX_*` vars exported). Intended contract: with `--runner` set, the linux VM user check
+  and the lab-dir copy are both skipped — a custom runner owns its whole environment, so
+  `STEPS_DIR` keeps the host path.
 
 ## Tests
 
