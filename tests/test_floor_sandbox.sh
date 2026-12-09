@@ -39,8 +39,12 @@ if [ "$1" = "copy" ]; then printf '%s\n' "$*" >> "${STUB_COPY_LOG:-/dev/null}"; 
 if [ "$1" = "shell" ]; then shift 2; [ "${1:-}" = "--" ] && shift
   printf '%s\n' "$*" >> "${STUB_SHELL_LOG:-/dev/null}"
   if [ "${1:-}" = "id" ]; then printf '%s\n' "${STUB_VM_USER:-floor}"; exit 0; fi
-  if [ "${1:-}" = "rm" ]; then exit 0; fi   # never exec a real rm from the stub
-  exec "$@"; fi
+  # never exec a real rm from the stub; only the exact lab wipe is accepted
+  if [ "${1:-}" = "rm" ]; then
+    case " $* " in *" rm -rf /home/floor/lab "*|*" rm -rf /home/floor/lab") exit 0 ;; *) echo "stub: refusing rm:$*" >&2; exit 9 ;; esac
+  fi
+  case "${1:-}" in env|bash|sh|true) exec "$@" ;; *) echo "stub: refusing to exec: $*" >&2; exit 9 ;; esac
+fi
 exit 0
 EOF
 cat > "$TMP/bin/runner-stub" <<'EOF'

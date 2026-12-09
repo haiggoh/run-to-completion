@@ -180,13 +180,17 @@ if [ "$KIND" = linux ] && [ -z "$RUNNER" ]; then
   # The lab dir lives on the host and the VM has no mounts: copy it in and repoint STEPS_DIR,
   # so steps referencing "$STEPS_DIR/..." resolve inside the VM (measured 2026-12-09 on a real
   # VM: the host path passed through made the control steps fail 127, "No such file or dir").
-  VM_LAB=/home/floor/lab
-  # limactl copy places the source INSIDE the dest (measured: copy lab -> vm:/home/floor/lab
-  # yields /home/floor/lab/lab), so copy to the PARENT and wipe first for idempotent reruns.
+  VM_LAB="$VM_HOME/lab"
+  # limactl copy places the source INSIDE the dest (measured: copy lab -> vm:<home>/lab
+  # yields <home>/lab/lab), so copy to the PARENT and wipe first for idempotent reruns.
   "$LIMACTL" shell "$VM_NAME" -- rm -rf "$VM_LAB" >/dev/null 2>&1
-  "$LIMACTL" copy "$LAB_DIR" "$VM_NAME:/home/floor/" >/dev/null 2>&1 || \
-    die2 "cannot copy lab dir $LAB_DIR into VM $VM_NAME:/home/floor/ (limactl copy failed)"
-  STEPS_DIR="$VM_LAB/$(basename "$(dirname "$STEPS_FILE")")"
+  "$LIMACTL" copy "$LAB_DIR" "$VM_NAME:$VM_HOME/" >/dev/null 2>&1 || \
+    die2 "cannot copy lab dir $LAB_DIR into VM $VM_NAME:$VM_HOME/ (limactl copy failed)"
+  # only repoint when the steps file really lives under the lab dir; an ad-hoc steps file
+  # outside LAB_DIR keeps its host path (the custom runner contract handles that case)
+  case "$STEPS_FILE" in
+    "$LAB_DIR"/*) STEPS_DIR="$VM_LAB/${STEPS_FILE#"$LAB_DIR"/}"; STEPS_DIR="${STEPS_DIR%/*}" ;;
+  esac
 fi
 mkdir -p "$WORKDIR" || die2 "cannot create workdir: $WORKDIR (FLOOR_SANDBOX_WORKDIR/--workdir)"
 RUN_HOME=$(mktemp -d "$WORKDIR/home-XXXXXX") || die2 "mktemp failed in $WORKDIR"
