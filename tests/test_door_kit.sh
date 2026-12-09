@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# tests/test_door_kit.sh — the POSIX door kit: lib/door/door.sh, lib/door/door-uv.sh and
+# bin/door-kit. Doors (hooks, bin/* commands, menus) must work on an UNTOUCHED Mac: no python3
+# without the Command Line Tools (/usr/bin/python3 is then only Apple's installer shim), no
+# Homebrew, /bin/bash 3.2. A door either works or prints ONE stderr reason naming a root-free
+# way to get what is missing.
+#
+# Cases: door_need_python (shim excluded and never run / 3.12 found / 3.8 refused /
+# DOOR_PYTHON override / SET-but-invalid DOOR_PYTHON exits 2), door_once (once per key,
+# markers written), door_exec (DIR first on the child's PATH), door_need_uv (never downloads
+# from a non-interactive door; a checksum mismatch names expected+actual and installs nothing;
+# neither curl nor wget names both), and bin/door-kit vendor/check (fresh copy passes, a
+# tampered byte fails naming the file, no manifest exits 2, bad arguments exit 2).
+#
+# Every door.sh/door-uv.sh case runs its snippet under EACH available shell — /bin/bash,
+# /bin/sh and dash when present (a "skip:" line notes a missing dash) — so the kit is proven
+# POSIX, not just bash. No network: curl is a stub on a temp PATH. Rig: tests/lib/rehearsal.sh
+# (the same is/has/summary idiom as the sibling suites).
+#
+# Usage: bash tests/test_door_kit.sh [--help]
+set -uo pipefail
+case "${1:-}" in
+  -h|--help) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
+  "") ;;
+  *) echo "test_door_kit.sh: unknown argument $1" >&2; exit 2 ;;
+esac
+export LC_ALL=C
+HERE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd -P "$HERE/.." && pwd)"
+. "$HERE/lib/rehearsal.sh"
+
+KIT="$ROOT/lib/door"
+DK="$ROOT/bin/door-kit"
+TMPDIR="$TMP/t"; mkdir -p "$TMPDIR"; export TMPDIR
+export KIT
+
+SHELLS=/bin/bash
+SHELLS="$SHELLS /bin/sh"
+if command -v dash >/dev/null 2>&1; then
+  SHELLS="$SHELLS $(command -v dash)"
+else
+  echo "skip: dash not present — door.sh/door-uv.sh cases run under bash and /bin/sh only"
+fi
+
+# Read-only source of the pin (DOOR_UV_VERSION + the sha table) for assertions — the test
+# derives its expected values from the kit's own table instead of keeping a second copy.
+. "$KIT/door-uv.sh"
+
+SNIPS="$TMP/snips"; mkdir -p "$SNIPS"
+
+# --- snippets (POSIX; each runs under every shell; configuration arrives via the environment)
+cat > "$SNIPS/need_python.sh" <<'EOF'
+. "$KIT/door.sh"
+door_need_python 3.9
+EOF
+cat > "$SNIPS/once.sh" <<'EOF'
+. "$KIT/door.sh"
+door_once keya "hello world"
+door_once keya "hello world"
+door_once keyb "second message"
+EOF
+cat > "$SNIPS/exec.sh" <<'EOF'
+. "$KIT/door.sh"
+door_exec "$EXEC_DIR" probe one-arg
+EOF
+cat > "$SNIPS/need_uv.sh" <<'EOF'
+. "$KIT/door.sh"
+. "$KIT/door-uv.sh"
+door_need_uv
+EOF
+
+nlines() { awk 'END{print NR}' "$1"; }
+
+mk_version_stub() {  # mk_version_stub <dir> — a python3 that prints $FAKE_PY_VERSION and
+                     # touches $PY_STUB_MARKER when run (so tests can prove it never ran)
+  mkdir -p "$1"
+  cat > "$1/python3" <<'EOF'
+#!/bin/sh
+[ -n "$PY_STUB_MARKER" ] && : > "$PY_STUB_MARKER"
+printf '%s\n' "${FAKE_PY_VERSION:-3.12.0}"
+EOF
+  chmod +x "$1/python3"
+}
+
+mk_xc_stub() {  # mk_xc_stub <dir> — an xcode-select -p that fails (no Command Line Tools)
+  mkdir -p "$1"
+  printf '#!/bin/sh\nexit 1\n' > "$1/xcode-select"
+  chmod +x "$1/xcode-select"
+}
+
+uv_platform() {  # the platform triple door-uv.sh will pick on THIS machine (test-side mirror)
+  local s m libc
+  s=$(uname -s); m=$(uname -m)
+  [ "$m" = arm64 ] && m=aarch64
+  case $s in
+    Darwin) printf '%s-apple-darwin' "$m" ;;
+    Linux)
+      libc=gnu
+      lv=$(ldd --version 2>&1 || true)
+      case $lv in *musl*) libc=musl ;; esac
+      if [ "$libc" = gnu ] && ls /lib/ld-musl-* >/dev/null 2>&1; then libc=musl; fi
+      printf '%s-unknown-linux-%s' "$m" "$libc" ;;
+    *) printf 'unknown' ;;
+  esac
+}
+
+# ------------------------------------------------------------- door_need_python -------------
+echo "== door_need_python: a PATH whose only python3 is the Apple shim (xcode-select fails) =="
+S="$TMP/c1"; mk_xc_stub "$S/bin"; mk_version_stub "$S/fakeusr/bin"
+for sh in $SHELLS; do
+  PATH="$S/bin:$S/fakeusr/bin" DOOR_SHIM_PYTHON="$S/fakeusr/bin/python3" \
+    PY_STUB_MARKER="$S/ran" FAKE_PY_VERSION=3.12.0 \
+    "$sh" "$SNIPS/need_python.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 1 (nothing usable)" "1" "$?"
+  is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
+  has "  [$sh] reason names the need" "$(cat "$S/err")" "needs Python >= 3.9"
+  has "  [$sh] reason names the root-free route" "$(cat "$S/err")" "xcode-select --install"
+  is "  [$sh] the shim was NEVER run (no installer dialog)" "" "$([ -e "$S/ran" ] && echo ran)"
+done
+
+echo "== door_need_python: a 3.12 on PATH is found (numeric compare: 12 > 9) =="
+S="$TMP/c2"; mk_xc_stub "$S/bin"; mk_version_stub "$S/bin"
+for sh in $SHELLS; do
+  PATH="$S/bin" DOOR_SHIM_PYTHON="$S/missing/python3" FAKE_PY_VERSION=3.12.5 \
+    "$sh" "$SNIPS/need_python.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 0" "0" "$?"
+  is "  [$sh] prints the stub's path" "$S/bin/python3" "$(cat "$S/out")"
+  is "  [$sh] stderr is clean" "0" "$(nlines "$S/err")"
+done
+
+echo "== door_need_python: a 3.8 on PATH is refused =="
+S="$TMP/c3"; mk_xc_stub "$S/bin"; mk_version_stub "$S/bin"
+for sh in $SHELLS; do
+  PATH="$S/bin" DOOR_SHIM_PYTHON="$S/missing/python3" FAKE_PY_VERSION=3.8.2 \
+    "$sh" "$SNIPS/need_python.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 1 (3.8 < 3.9)" "1" "$?"
+  is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
+  has "  [$sh] reason names the need" "$(cat "$S/err")" "needs Python >= 3.9"
+done
+
+echo "== door_need_python: a good DOOR_PYTHON override wins without touching xcode-select =="
+S="$TMP/c4"; mk_xc_stub "$S/bin"; mk_version_stub "$S/bin"
+for sh in $SHELLS; do
+  PATH="$S/bin" DOOR_PYTHON="$S/bin/python3" FAKE_PY_VERSION=3.12.5 \
+    "$sh" "$SNIPS/need_python.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 0" "0" "$?"
+  is "  [$sh] prints the override's path" "$S/bin/python3" "$(cat "$S/out")"
+done
+
+echo "== door_need_python: a SET-but-invalid DOOR_PYTHON is a hard error, exit 2 =="
+S="$TMP/c5"; mk_xc_stub "$S/bin"
+for sh in $SHELLS; do
+  PATH="$S/bin" DOOR_PYTHON=/nonexistent/door-kit-python \
+    "$sh" "$SNIPS/need_python.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 2" "2" "$?"
+  is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
+  has "  [$sh] reason names DOOR_PYTHON" "$(cat "$S/err")" "DOOR_PYTHON"
+done
+
+# ------------------------------------------------------------------ door_once ---------------
+echo "== door_once: the same key prints once, another key prints, markers are written =="
+S="$TMP/c6"; mkdir -p "$S/t"
+for sh in $SHELLS; do
+  # a session key PER SHELL RUN: the marker dir is the once-state, and sharing it across
+  # the loop's shells would let bash's run swallow sh's and dash's (measured this session)
+  sess="dk-once-$$_${sh##*/}"
+  TMPDIR="$S/t" DOOR_SESSION="$sess" \
+    "$sh" "$SNIPS/once.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 0" "0" "$?"
+  is "  [$sh] two keys -> exactly two lines" "2" "$(nlines "$S/err")"
+  is "  [$sh] the repeated key printed ONCE" "1" "$(grep -c 'hello world' "$S/err")"
+  is "  [$sh] marker for keya written" "yes" "$([ -e "$S/t/door-once-$sess/keya" ] && echo yes)"
+  is "  [$sh] marker for keyb written" "yes" "$([ -e "$S/t/door-once-$sess/keyb" ] && echo yes)"
+done
+
+# ---------------------------------------------------------------- door_exec -----------------
+echo "== door_exec: the child sees DIR first on PATH and receives its arguments =="
+S="$TMP/c7"; mkdir -p "$S/dir"
+cat > "$S/dir/probe" <<'EOF'
+#!/bin/sh
+[ "${PATH%%:*}" = "$EXEC_DIR" ] || exit 9
+printf '%s\n' "$1"
+EOF
+chmod +x "$S/dir/probe"
+for sh in $SHELLS; do
+  EXEC_DIR="$S/dir" "$sh" "$SNIPS/exec.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 0 (DIR was first on the child's PATH)" "0" "$?"
+  is "  [$sh] the child got its argument" "one-arg" "$(cat "$S/out")"
+done
+
+# ------------------------------------------------------------- door_need_uv -----------------
+echo "== door_need_uv: a non-interactive door NEVER downloads (no DOOR_ALLOW_INSTALL) =="
+S="$TMP/c8"; mkdir -p "$S/bin" "$S/home"
+cat > "$S/bin/curl" <<'EOF'
+#!/bin/sh
+: > "$UV_CURL_MARKER"
+exit 0
+EOF
+chmod +x "$S/bin/curl"
+for sh in $SHELLS; do
+  PATH="$S/bin:/usr/bin:/bin" DOOR_HOME="$S/home" UV_CURL_MARKER="$S/curl-ran" \
+    "$sh" "$SNIPS/need_uv.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 1 (interactive AND DOOR_ALLOW_INSTALL required)" "1" "$?"
+  is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
+  has "  [$sh] reason names the root-free route" "$(cat "$S/err")" "no admin rights"
+  is "  [$sh] curl was NEVER called" "" "$([ -e "$S/curl-ran" ] && echo ran)"
+  is "  [$sh] nothing was installed" "" "$([ -e "$S/home/uv-$DOOR_UV_VERSION/uv" ] && echo installed)"
+done
+
+echo "== door_need_uv: interactive alone is NOT enough — DOOR_ALLOW_INSTALL=1 is required =="
+for sh in $SHELLS; do
+  PATH="$S/bin:/usr/bin:/bin" DOOR_HOME="$S/home" UV_CURL_MARKER="$S/curl-ran2" \
+    DOOR_ASSUME_TTY=1 \
+    "$sh" "$SNIPS/need_uv.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 1 without DOOR_ALLOW_INSTALL" "1" "$?"
+  is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
+  has "  [$sh] reason names the root-free route" "$(cat "$S/err")" "no admin rights"
+  is "  [$sh] curl was NEVER called" "" "$([ -e "$S/curl-ran2" ] && echo ran)"
+  is "  [$sh] nothing was installed" "" "$([ -e "$S/home/uv-$DOOR_UV_VERSION/uv" ] && echo installed)"
+done
+
+echo "== door_need_uv: a bad checksum names expected+actual, deletes the download, installs nothing =="
+S="$TMP/c9"; mkdir -p "$S/bin" "$S/home"
+cat > "$S/bin/curl" <<'EOF'
+#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-o" ]; then out=$2; shift 2; else shift; fi
+done
+[ -n "$out" ] || exit 3
+printf 'definitely not uv\n' > "$out"
+: > "$UV_CURL_MARKER"
+exit 0
+EOF
+chmod +x "$S/bin/curl"
+expected=$(_door_uv_sha_for "$(uv_platform)")
+actual=$(printf 'definitely not uv\n' | shasum -a 256 | awk '{print $1}')
+for sh in $SHELLS; do
+  PATH="$S/bin:/usr/bin:/bin" DOOR_HOME="$S/home" UV_CURL_MARKER="$S/curl-ran" \
+    DOOR_ALLOW_INSTALL=1 DOOR_ASSUME_TTY=1 \
+    "$sh" "$SNIPS/need_uv.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 1 on the checksum mismatch" "1" "$?"
+  is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
+  has "  [$sh] reason names the EXPECTED sha" "$(cat "$S/err")" "$expected"
+  has "  [$sh] reason names the ACTUAL sha" "$(cat "$S/err")" "$actual"
+  is "  [$sh] curl WAS called (the install path really engaged)" "ran" "$([ -e "$S/curl-ran" ] && echo ran)"
+  is "  [$sh] nothing at the final uv path" "" "$([ -e "$S/home/uv-$DOOR_UV_VERSION/uv" ] && echo installed)"
+  is "  [$sh] the download was deleted (no temp left)" "0" \
+     "$(find "$TMPDIR" -maxdepth 1 -name 'door-uv-install.*' | wc -l | tr -d ' ')"
+done
+
+echo "== door_need_uv: neither curl nor wget on PATH — the reason names both =="
+S="$TMP/c10"; mkdir -p "$S/empty" "$S/home"
+for sh in $SHELLS; do
+  PATH="$S/empty" DOOR_HOME="$S/home" DOOR_ALLOW_INSTALL=1 DOOR_ASSUME_TTY=1 \
+    "$sh" "$SNIPS/need_uv.sh" </dev/null >"$S/out" 2>"$S/err"
+  is "  [$sh] exits 1" "1" "$?"
+  is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
+  has "  [$sh] reason names curl" "$(cat "$S/err")" "curl"
+  has "  [$sh] reason names wget" "$(cat "$S/err")" "wget"
+  is "  [$sh] nothing was installed" "" "$([ -e "$S/home/uv-$DOOR_UV_VERSION/uv" ] && echo installed)"
+done
+
+# ------------------------------------------------------------- bin/door-kit -----------------
+echo "== door-kit vendor + check: a fresh copy passes, a tampered byte fails naming the file =="
+R="$TMP/repo"; mkdir -p "$R"
+"$DK" vendor "$R" >"$TMP/v.out" 2>"$TMP/v.err"; is "vendor exits 0" "0" "$?"
+is "  door.sh copied" "yes" "$([ -f "$R/lib/door/door.sh" ] && echo yes)"
+is "  door-uv.sh copied" "yes" "$([ -f "$R/lib/door/door-uv.sh" ] && echo yes)"
+is "  needs copied" "yes" "$([ -f "$R/lib/door/needs" ] && echo yes)"
+is "  manifest written" "yes" "$([ -f "$R/lib/door/door-kit.json" ] && echo yes)"
+is "  manifest names the source kit" "run-to-completion" \
+   "$(sed -n 's/.*"source": *"\([^"]*\)".*/\1/p' "$R/lib/door/door-kit.json")"
+is "  manifest records the real door.sh sha" "$(shasum -a 256 "$R/lib/door/door.sh" | awk '{print $1}')" \
+   "$(sed -n 's/.*"door.sh": *"\([0-9a-f]\{64\}\)".*/\1/p' "$R/lib/door/door-kit.json")"
+"$DK" check "$R" >"$TMP/c.out" 2>&1; is "check passes on a fresh vendored copy" "0" "$?"
+printf 'x' >> "$R/lib/door/door.sh"
+"$DK" check "$R" >"$TMP/c.out" 2>&1; rc=$?
+is "  tampered file: check exits 1" "1" "$rc"
+has "  tampered file: check names it" "$(cat "$TMP/c.out")" "door.sh"
+
+echo "== door-kit check without a manifest exits 2 =="
+R2="$TMP/repo2"; mkdir -p "$R2"
+"$DK" check "$R2" >"$TMP/c2.out" 2>&1; is "no door-kit.json -> exit 2" "2" "$?"
+
+echo "== door-kit refuses bad arguments with exit 2 =="
+"$DK" vendor "$TMP/definitely-not-there" >/dev/null 2>&1; is "vendor into a non-directory exits 2" "2" "$?"
+"$DK" bogus >/dev/null 2>&1; is "unknown subcommand exits 2" "2" "$?"
+"$DK" >/dev/null 2>&1; is "no subcommand exits 2" "2" "$?"
+
+summary
