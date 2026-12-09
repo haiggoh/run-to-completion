@@ -41,7 +41,7 @@ if [ "$1" = "shell" ]; then shift 2; [ "${1:-}" = "--" ] && shift
   if [ "${1:-}" = "id" ]; then printf '%s\n' "${STUB_VM_USER:-floor}"; exit 0; fi
   # never exec a real rm from the stub; only the exact lab wipe is accepted
   if [ "${1:-}" = "rm" ]; then
-    case " $* " in *" rm -rf /home/floor/lab "*|*" rm -rf /home/floor/lab") exit 0 ;; *) echo "stub: refusing rm:$*" >&2; exit 9 ;; esac
+    case " $* " in *" rm -rf ${STUB_VM_HOME:-/home/floor}/lab "*) exit 0 ;; *) echo "stub: refusing rm:$*" >&2; exit 9 ;; esac
   fi
   case "${1:-}" in env|bash|sh|true) exec "$@" ;; *) echo "stub: refusing to exec: $*" >&2; exit 9 ;; esac
 fi
@@ -55,7 +55,8 @@ exec env -i HOME="$SANDBOX_HOME" PATH="$SANDBOX_PATH" STEPS_DIR="$SANDBOX_STEPS_
 EOF
 chmod +x "$TMP/bin/"*
 printf '# steps\n# a comment\necho step-one-ok\n' > "$TMP/steps-ok.txt"
-printf '# steps\nprintf "STEPS_DIR=%%s\\n" "$STEPS_DIR"\n' > "$TMP/steps-steppsdir.txt"
+mkdir -p "$TMP/lab/steps"
+printf '# steps\nprintf "STEPS_DIR=%%s\\n" "$STEPS_DIR"\n' > "$TMP/lab/steps/steps.txt"
 printf '# steps\ntrue\nexit 3\n'                  > "$TMP/steps-fail.txt"
 printf '#!/bin/bash\nprintf "Traceback (most recent call last):\\n  File \\"x\\", line 1\\nModuleNotFoundError: No module named foo\\n" >&2\nexit 1\n' > "$TMP/crash-traceback.sh"
 chmod +x "$TMP/crash-traceback.sh"
@@ -130,12 +131,12 @@ out=$(STUB_VM_USER=floor FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_
 is "matching VM user passes the gate" 0 "$rc"
 has "floor.yaml pins the VM ssh user" "$(cat "$(dirname "$SB")/../lab/floor.yaml")" "name: floor"
 rm -rf "$TMP/wd"; : > "$TMP/copy.log"; : > "$TMP/shell.log"
-out=$(STUB_VM_USER=floor STUB_COPY_LOG="$TMP/copy.log" STUB_SHELL_LOG="$TMP/shell.log" FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
-  FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/steps-steppsdir.txt" 2>"$TMP/e"); rc=$?
+out=$(STUB_VM_USER=floor STUB_VM_HOME="$TMP/vmhome" STUB_COPY_LOG="$TMP/copy.log" STUB_SHELL_LOG="$TMP/shell.log" FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
+  FLOOR_SANDBOX_LAB_DIR="$TMP/lab" FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/lab/steps/steps.txt" 2>"$TMP/e"); rc=$?
 is "linux run green with the lab copied in" 0 "$rc"
-has "lab dir copied to the VM home parent (copy nests inside an existing dest)" "$(cat "$TMP/copy.log")" ":/home/floor/"
-has "STEPS_DIR repointed inside the VM" "$(cat "$TMP/wd"/step-01.out 2>/dev/null)" "STEPS_DIR=/home/floor/lab/"
-has "old lab wiped before the copy (no lab/lab nesting on reruns)" "$(cat "$TMP/shell.log")" "rm -rf /home/floor/lab"
+has "lab dir copied to the VM home parent (copy nests inside an existing dest)" "$(cat "$TMP/copy.log")" ":$TMP/vmhome/"
+has "old lab wiped before the copy (no lab/lab nesting on reruns)" "$(cat "$TMP/shell.log")" "rm -rf $TMP/vmhome/lab"
+is "STEPS_DIR repointed exactly inside the VM lab" "STEPS_DIR=$TMP/vmhome/lab/steps" "$(cat "$TMP/wd"/step-01.out 2>/dev/null)"
 
 echo "== runner override replaces the built-in executor =="
 rm -rf "$TMP/wd"; export SANDBOX_MARKER="$TMP/marker"
