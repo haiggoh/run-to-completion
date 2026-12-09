@@ -14,8 +14,7 @@ npm config set prefix ~/.local
 npm install -g cowsay
 # 4) Claude Code native installer (documented)
 curl -fsSL https://claude.ai/install.sh | bash
-# 5) bash-3.2 compatibility probes (assoc.sh must FAIL under the floor bash, plain.sh must PASS)
-bash "$STEPS_DIR/../controls/assoc.sh"
-bash "$STEPS_DIR/../controls/plain.sh"
-# 6) versions probe — evidence the installed tools actually run on the floor
+# 5) versions probe — evidence the installed tools actually run on the floor
 for t in uv ruff pixi git node npm claude; do "$t" --version 2>&1 | head -1; done
+# NOTE: the bash-3.2 controls live in controls.txt, NOT here — install-chain must exit 0;
+# controls.txt is expected to exit 1 (assoc.sh must FAIL under floor bash 3.2, plain.sh PASS)

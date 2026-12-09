@@ -1,0 +1,5 @@
+# bash-3.2 compatibility controls — EXPECTED exit 1: assoc.sh must FAIL under the floor bash 3.2
+# (declare -A -> CRASH verdict), plain.sh must PASS. Run separately from install-chain.txt,
+# which must exit 0.
+bash "$STEPS_DIR/../controls/assoc.sh"
+bash "$STEPS_DIR/../controls/plain.sh"
