@@ -1,0 +1,115 @@
+#!/bin/sh
+# bin/door-kit — vendor the POSIX door kit into a repo, and verify the vendored copy later.
+# Other repos vendor lib/door/ as a self-contained copy; this is how the copy is stamped and
+# how drift gets caught.
+#
+# Usage:
+#   door-kit vendor <repo>   copy lib/door/* into <repo>/lib/door/ and write
+#                            <repo>/lib/door/door-kit.json = {"source": "run-to-completion",
+#                            "sha256": {"<file>": "<sha256>", ...}} over the copied files
+#   door-kit check <repo>    exit 0 while every file listed in that manifest still matches its
+#                            sha256; exit 1 naming each drifted or missing file; exit 2 when
+#                            there is no door-kit.json
+#
+# Exits: 0 ok, 1 check found drift, 2 usage / bad arguments / no manifest / no checksum tool.
+# Arguments are parsed before any work; an unknown subcommand or flag prints usage on stderr
+# and exits 2.
+
+set -u
+
+print_usage() {
+  printf '%s\n' \
+'usage: door-kit vendor <repo>   copy lib/door/* into <repo>/lib/door/ and record sha256s
+       door-kit check <repo>    verify <repo>/lib/door/ against its door-kit.json manifest
+
+vendor writes <repo>/lib/door/door-kit.json ("source": "run-to-completion", plus the sha256
+of every copied file); check exits 0 while those files still match, exits 1 naming each
+drifted or missing file, and exits 2 when there is no door-kit.json.'
+}
+
+sum_of() {  # sum_of <file> — print the file's sha256 hex; exit 2 with a reason when no
+            # checksum tool is on PATH
+  if command -v shasum >/dev/null 2>&1; then
+    _dk_sum=$(shasum -a 256 "$1") || return 1
+  elif command -v sha256sum >/dev/null 2>&1; then
+    _dk_sum=$(sha256sum "$1") || return 1
+  else
+    printf '%s\n' "door-kit: needs shasum or sha256sum on PATH to read or record checksums" >&2
+    exit 2
+  fi
+  printf '%s\n' "${_dk_sum%%[!0-9a-f]*}"
+}
+
+case ${1:-} in
+  -h|--help) print_usage; exit 0 ;;
+esac
+if [ $# -ne 2 ]; then
+  print_usage >&2
+  exit 2
+fi
+case $1 in
+  vendor|check) _dk_cmd=$1 ;;
+  *)
+    printf '%s\n' "door-kit: unknown subcommand or flag: $1" >&2
+    print_usage >&2
+    exit 2
+    ;;
+esac
+_dk_repo=$2
+if [ ! -d "$_dk_repo" ]; then
+  printf '%s\n' "door-kit: $_dk_repo is not a directory" >&2
+  exit 2
+fi
+_dk_dir=$(dirname -- "$0")
+_dk_kit=$(CDPATH='' cd "$_dk_dir/.." && pwd) || exit 2
+_dk_src="$_dk_kit/lib/door"
+_dk_dst="$_dk_repo/lib/door"
+
+if [ "$_dk_cmd" = vendor ]; then
+  if [ ! -d "$_dk_src" ]; then
+    printf '%s\n' "door-kit: the kit's own lib/door is missing at $_dk_src" >&2
+    exit 2
+  fi
+  mkdir -p "$_dk_dst" || exit 2
+  _dk_entries=
+  _dk_sep=
+  for _dk_f in "$_dk_src"/*; do
+    [ -f "$_dk_f" ] || continue
+    _dk_name=${_dk_f##*/}
+    cp "$_dk_f" "$_dk_dst/$_dk_name" || exit 2
+    _dk_sum=$(sum_of "$_dk_dst/$_dk_name") || exit 2
+    _dk_entries="$_dk_entries$_dk_sep    \"$_dk_name\": \"$_dk_sum\""
+    _dk_sep=',
+'
+  done
+  printf '{\n  "source": "run-to-completion",\n  "sha256": {\n%s\n  }\n}\n' "$_dk_entries" \
+    > "$_dk_dst/door-kit.json" || exit 2
+  printf '%s\n' "vendored the door kit into $_dk_dst (source: run-to-completion)"
+  exit 0
+fi
+
+# check
+_dk_manifest="$_dk_dst/door-kit.json"
+if [ ! -f "$_dk_manifest" ]; then
+  printf '%s\n' "door-kit: no manifest at $_dk_manifest — run: door-kit vendor $_dk_repo" >&2
+  exit 2
+fi
+_dk_bad=0
+while IFS= read -r _dk_entry; do
+  [ -n "$_dk_entry" ] || continue
+  _dk_name=${_dk_entry%% *}
+  _dk_want=${_dk_entry#* }
+  if [ ! -f "$_dk_dst/$_dk_name" ]; then
+    printf '%s\n' "missing: $_dk_name (listed in door-kit.json)"
+    _dk_bad=1
+  else
+    _dk_got=$(sum_of "$_dk_dst/$_dk_name") || exit 2
+    if [ "$_dk_got" != "$_dk_want" ]; then
+      printf '%s\n' "drifted: $_dk_name (door-kit.json says $_dk_want, the file is $_dk_got)"
+      _dk_bad=1
+    fi
+  fi
+done <<EOF
+$(sed -n 's/^ *"\([^"]*\)": *"\([0-9a-f]\{64\}\)".*/\1 \2/p' "$_dk_manifest")
+EOF
+exit "$_dk_bad"
