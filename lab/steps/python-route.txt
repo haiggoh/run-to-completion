@@ -1,0 +1,4 @@
+# PEP 723 python route proof at the base floor (both profiles): install uv root-free, then run
+# the script through uv, which fetches a >=3.12 interpreter and the declared dependency itself.
+curl -fsSL https://astral.sh/uv/install.sh | sh
+uv run --script "$STEPS_DIR/../controls/pep723.py"
