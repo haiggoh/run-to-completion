@@ -176,6 +176,15 @@ fi
 
 # ---- sandbox setup --------------------------------------------------------------
 STEPS_DIR=$(cd "$(dirname "$STEPS_FILE")" && pwd)
+if [ "$KIND" = linux ] && [ -z "$RUNNER" ]; then
+  # The lab dir lives on the host and the VM has no mounts: copy it in and repoint STEPS_DIR,
+  # so steps referencing "$STEPS_DIR/..." resolve inside the VM (measured 2026-12-09 on a real
+  # VM: the host path passed through made the control steps fail 127, "No such file or dir").
+  VM_LAB=/home/floor/lab
+  "$LIMACTL" copy "$LAB_DIR" "$VM_NAME:$VM_LAB" >/dev/null 2>&1 || \
+    die2 "cannot copy lab dir $LAB_DIR into VM $VM_NAME:$VM_LAB (limactl copy failed)"
+  STEPS_DIR="$VM_LAB/$(basename "$(dirname "$STEPS_FILE")")"
+fi
 mkdir -p "$WORKDIR" || die2 "cannot create workdir: $WORKDIR (FLOOR_SANDBOX_WORKDIR/--workdir)"
 RUN_HOME=$(mktemp -d "$WORKDIR/home-XXXXXX") || die2 "mktemp failed in $WORKDIR"
 SUMMARY="$WORKDIR/summary.txt"

@@ -35,6 +35,7 @@ printf '#!/bin/sh\nexit 0\n'                              > "$TMP/bin/dseditgrou
 printf '#!/bin/sh\nexit 1\n'                              > "$TMP/bin/limactl-missing"
 cat > "$TMP/bin/limactl-present" <<'EOF'
 #!/bin/sh
+if [ "$1" = "copy" ]; then printf '%s\n' "$*" >> "${STUB_COPY_LOG:-/dev/null}"; exit 0; fi
 if [ "$1" = "shell" ]; then shift 2; [ "${1:-}" = "--" ] && shift
   if [ "${1:-}" = "id" ]; then printf '%s\n' "${STUB_VM_USER:-floor}"; exit 0; fi
   exec "$@"; fi
@@ -48,6 +49,7 @@ exec env -i HOME="$SANDBOX_HOME" PATH="$SANDBOX_PATH" STEPS_DIR="$SANDBOX_STEPS_
 EOF
 chmod +x "$TMP/bin/"*
 printf '# steps\n# a comment\necho step-one-ok\n' > "$TMP/steps-ok.txt"
+printf '# steps\nprintf "STEPS_DIR=%%s\\n" "$STEPS_DIR"\n' > "$TMP/steps-steppsdir.txt"
 printf '# steps\ntrue\nexit 3\n'                  > "$TMP/steps-fail.txt"
 printf '#!/bin/bash\nprintf "Traceback (most recent call last):\\n  File \\"x\\", line 1\\nModuleNotFoundError: No module named foo\\n" >&2\nexit 1\n' > "$TMP/crash-traceback.sh"
 chmod +x "$TMP/crash-traceback.sh"
@@ -121,6 +123,12 @@ out=$(STUB_VM_USER=floor FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_
   FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/steps-ok.txt" 2>"$TMP/e"); rc=$?
 is "matching VM user passes the gate" 0 "$rc"
 has "floor.yaml pins the VM ssh user" "$(cat "$(dirname "$SB")/../lab/floor.yaml")" "name: floor"
+rm -rf "$TMP/wd"; : > "$TMP/copy.log"
+out=$(STUB_VM_USER=floor STUB_COPY_LOG="$TMP/copy.log" FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
+  FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/steps-steppsdir.txt" 2>"$TMP/e"); rc=$?
+is "linux run green with the lab copied in" 0 "$rc"
+has "lab dir copied into the VM" "$(cat "$TMP/copy.log")" ":/home/floor/lab"
+has "STEPS_DIR repointed inside the VM" "$(cat "$TMP/wd"/step-01.out 2>/dev/null)" "STEPS_DIR=/home/floor/lab/"
 
 echo "== runner override replaces the built-in executor =="
 rm -rf "$TMP/wd"; export SANDBOX_MARKER="$TMP/marker"
