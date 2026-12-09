@@ -57,6 +57,9 @@ Options:
   --floor-bin DIR     curated PATH dir inside the VM (env FLOOR_SANDBOX_FLOOR_BIN,
                       default: /opt/floor-bin)
   --vm-home DIR       floor user's HOME inside the VM (env FLOOR_SANDBOX_VM_HOME, default: /home/floor)
+  --vm-user NAME      the user `limactl shell` must run as inside the VM (env
+                      FLOOR_SANDBOX_VM_USER; default: floor) — checked loudly at startup;
+                      lab/floor.yaml sets `user: floor` so this holds
   --runner PATH       replace the built-in per-line sandbox executor with this script (env
                       FLOOR_SANDBOX_RUNNER); called as `RUNNER <line>` with SANDBOX_KIND,
                       SANDBOX_HOME, SANDBOX_PATH, SANDBOX_STEPS_DIR exported, stdin=/dev/null;
@@ -77,7 +80,7 @@ die2() { echo "floor-sandbox.sh: $1" >&2; exit 2; }
 SCRIPT_DIR=$(cd -P "$(dirname "$0")" && pwd)
 
 # ---- arguments (parsed before any side effect) --------------------------------
-PROBE=""; O_VM=""; O_LAB=""; O_WD=""; O_LIMA=""; O_DS=""; O_FB=""; O_VH=""; O_RUN=""
+PROBE=""; O_VM=""; O_LAB=""; O_WD=""; O_LIMA=""; O_DS=""; O_FB=""; O_VH=""; O_VU=""; O_RUN=""
 KIND=""; STEPS_FILE=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -90,6 +93,7 @@ while [ $# -gt 0 ]; do
     --dseditgroup) [ $# -ge 2 ] || die2 "--dseditgroup needs a value"; O_DS=$2; shift ;;
     --floor-bin)  [ $# -ge 2 ] || die2 "--floor-bin needs a value"; O_FB=$2; shift ;;
     --vm-home)    [ $# -ge 2 ] || die2 "--vm-home needs a value"; O_VH=$2; shift ;;
+    --vm-user)    [ $# -ge 2 ] || die2 "--vm-user needs a value"; O_VU=$2; shift ;;
     --runner)     [ $# -ge 2 ] || die2 "--runner needs a value"; O_RUN=$2; shift ;;
     --) shift; break ;;
     -*) die2 "unknown option: $1 (try --help)" ;;
@@ -121,6 +125,7 @@ pick "$O_LIMA" FLOOR_SANDBOX_LIMACTL    "";                   LIMACTL=$PICKED
 pick "$O_DS"   FLOOR_SANDBOX_DSEDITGROUP "";                  DSEDITGROUP=$PICKED
 pick "$O_FB"   FLOOR_SANDBOX_FLOOR_BIN   "";                   FLOOR_BIN=$PICKED
 pick "$O_VH"   FLOOR_SANDBOX_VM_HOME     "";                   VM_HOME=$PICKED
+pick "$O_VU"   FLOOR_SANDBOX_VM_USER     floor;                VM_USER=$PICKED
 pick "$O_RUN"  FLOOR_SANDBOX_RUNNER      "";                   RUNNER=$PICKED
 [ -n "$WORKDIR" ] || WORKDIR="$HOME/.local/floor-lab/runs/$(date +%Y%m%d-%H%M%S)"
 [ -z "$VM_HOME" ] && VM_HOME=/home/floor
@@ -160,6 +165,13 @@ if [ "$KIND" = linux ] && [ -z "$RUNNER" ]; then
   [ -n "$LIMACTL" ] || die2 "FLOOR_SANDBOX_LIMACTL/--limactl: no limactl binary found (not on PATH, override empty)"
   "$LIMACTL" shell "$VM_NAME" -- true >/dev/null 2>&1 || \
     die2 "floor VM '$VM_NAME' missing or not running — create/start: limactl create --name $VM_NAME $LAB_DIR/floor.yaml && limactl start $VM_NAME"
+  # limactl shell connects as the instance's ssh `user` — without `user: floor` in floor.yaml
+  # that is the HOST-matching guest user, and HOME=$VM_HOME is then not writable (every install
+  # step fails "Permission denied"). Check loudly instead of letting steps fail obscurely.
+  vm_user=$("$LIMACTL" shell "$VM_NAME" -- id -un 2>/dev/null) || \
+    die2 "cannot read the VM shell user: $LIMACTL shell $VM_NAME -- id -un failed"
+  [ "$vm_user" = "$VM_USER" ] || \
+    die2 "floor VM '$VM_NAME' shells as '$vm_user', expected '$VM_USER' (FLOOR_SANDBOX_VM_USER/--vm-user) — set the instance user to '$VM_USER' (user: name: in $LAB_DIR/floor.yaml) and recreate the VM (limactl delete $VM_NAME && limactl create --name $VM_NAME $LAB_DIR/floor.yaml)"
 fi
 
 # ---- sandbox setup --------------------------------------------------------------

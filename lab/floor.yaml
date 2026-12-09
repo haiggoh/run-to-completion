@@ -7,6 +7,11 @@
 minimumLimaVersion: 2.0.0
 vmType: vz
 arch: aarch64
+# the ssh/shell user — WITHOUT this, limactl shell runs as the HOST-matching guest user
+# (measured 2026-12-09: `limactl shell floor` ran as bra0002h, so HOME=/home/floor was not
+# writable and every install-chain step failed with "Permission denied")
+user:
+  name: floor
 images:
   - location: "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-genericcloud-arm64-20261130-2678.qcow2"
     arch: "aarch64"

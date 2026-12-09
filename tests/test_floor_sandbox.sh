@@ -35,7 +35,9 @@ printf '#!/bin/sh\nexit 0\n'                              > "$TMP/bin/dseditgrou
 printf '#!/bin/sh\nexit 1\n'                              > "$TMP/bin/limactl-missing"
 cat > "$TMP/bin/limactl-present" <<'EOF'
 #!/bin/sh
-if [ "$1" = "shell" ]; then shift 2; [ "${1:-}" = "--" ] && shift; exec "$@"; fi
+if [ "$1" = "shell" ]; then shift 2; [ "${1:-}" = "--" ] && shift
+  if [ "${1:-}" = "id" ]; then printf '%s\n' "${STUB_VM_USER:-floor}"; exit 0; fi
+  exec "$@"; fi
 exit 0
 EOF
 cat > "$TMP/bin/runner-stub" <<'EOF'
@@ -107,6 +109,18 @@ out=$(FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="
   FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/steps-ok.txt" 2>"$TMP/e"); rc=$?
 is "linux steps green through stubbed limactl exit 0" 0 "$rc"
 has "step output captured in the run dir" "$(cat "$TMP/wd"/step-01.out 2>/dev/null)" "step-one-ok"
+
+rm -rf "$TMP/wd"
+out=$(STUB_VM_USER=bra0002h FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
+  FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/steps-ok.txt" 2>"$TMP/e"); rc=$?
+is "VM shell user mismatch exits 2" 2 "$rc"
+has "mismatch names the actual user" "$(cat "$TMP/e")" "shells as 'bra0002h'"
+has "mismatch names the override" "$(cat "$TMP/e")" "FLOOR_SANDBOX_VM_USER"
+rm -rf "$TMP/wd"
+out=$(STUB_VM_USER=floor FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
+  FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/steps-ok.txt" 2>"$TMP/e"); rc=$?
+is "matching VM user passes the gate" 0 "$rc"
+has "floor.yaml pins the VM ssh user" "$(cat "$(dirname "$SB")/../lab/floor.yaml")" "name: floor"
 
 echo "== runner override replaces the built-in executor =="
 rm -rf "$TMP/wd"; export SANDBOX_MARKER="$TMP/marker"
