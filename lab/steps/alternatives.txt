@@ -1,0 +1,19 @@
+# floor step list — ALTERNATIVES ("test alternatives first"): micromamba vs pixi, fnm vs mise
+# same harness rules as install-chain.txt: fresh HOME per run, curated PATH, stdin=/dev/null
+# 1) micromamba: documented static binary download (platform from uname), extracted with tar -xj (bzip2)
+mkdir -p "$HOME/.local/bin" && P="$(uname -s | sed 's/Darwin/osx/;s/Linux/linux/')-$(uname -m | sed 's/x86_64/64/')" && echo "platform=$P" && curl -fsSL "https://micro.mamba.pm/api/micromamba/$P/latest" | tar -xj -C "$HOME/.local" bin/micromamba
+micromamba --version
+micromamba create -y -p "$HOME/mm" -c conda-forge git
+"$HOME/mm/bin/git" --version
+# 2) fnm: documented installer, no shell rc edits, user-local install dir
+curl -fsSL https://fnm.vercel.app/install | bash -s -- --skip-shell --install-dir "$HOME/.local/share/fnm"
+"$HOME/.local/share/fnm/fnm" --version
+"$HOME/.local/share/fnm/fnm" install --lts
+"$HOME/.local/share/fnm/fnm" exec --using=lts-latest -- node --version
+# 3) bash >= 4 without root — the lab route for internals behind a door that need bash 4+.
+#    pixi stays the default unless a lab run says otherwise; the harness records which steps
+#    worked and whether any step asked for a password (password/sudo mentions in summary.txt).
+pixi global install bash
+mise use -g bash
+curl -fsSL https://pkgx.sh | sh
+pkgx bash@5 --version

@@ -1,0 +1,21 @@
+# floor step list — install chain, same for macos and linux (see README "Floor lab")
+# one shell command per line; each runs with HOME=<fresh temp>, PATH=<curated>[:discovered], stdin=/dev/null
+# 1) uv (documented curl installer)
+curl -fsSL https://astral.sh/uv/install.sh | sh
+uv python install 3.12
+uv tool install ruff
+# 2) pixi (documented curl installer)
+curl -fsSL https://pixi.sh/install.sh | bash
+pixi global install git
+# 3) mise (documented installer) -> node LTS -> npm with non-root prefix -> one small CLI
+curl https://mise.run | sh
+mise use -g node@lts
+npm config set prefix ~/.local
+npm install -g cowsay
+# 4) Claude Code native installer (documented)
+curl -fsSL https://claude.ai/install.sh | bash
+# 5) bash-3.2 compatibility probes (assoc.sh must FAIL under the floor bash, plain.sh must PASS)
+bash "$STEPS_DIR/../controls/assoc.sh"
+bash "$STEPS_DIR/../controls/plain.sh"
+# 6) versions probe — evidence the installed tools actually run on the floor
+for t in uv ruff pixi git node npm claude; do "$t" --version 2>&1 | head -1; done
