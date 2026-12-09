@@ -181,10 +181,11 @@ if [ "$KIND" = linux ] && [ -z "$RUNNER" ]; then
   # so steps referencing "$STEPS_DIR/..." resolve inside the VM (measured 2026-12-09 on a real
   # VM: the host path passed through made the control steps fail 127, "No such file or dir").
   VM_LAB=/home/floor/lab
-  # wipe first: limactl copy into an EXISTING dest nests (lab/lab) — idempotent across reruns
+  # limactl copy places the source INSIDE the dest (measured: copy lab -> vm:/home/floor/lab
+  # yields /home/floor/lab/lab), so copy to the PARENT and wipe first for idempotent reruns.
   "$LIMACTL" shell "$VM_NAME" -- rm -rf "$VM_LAB" >/dev/null 2>&1
-  "$LIMACTL" copy "$LAB_DIR" "$VM_NAME:$VM_LAB" >/dev/null 2>&1 || \
-    die2 "cannot copy lab dir $LAB_DIR into VM $VM_NAME:$VM_LAB (limactl copy failed)"
+  "$LIMACTL" copy "$LAB_DIR" "$VM_NAME:/home/floor/" >/dev/null 2>&1 || \
+    die2 "cannot copy lab dir $LAB_DIR into VM $VM_NAME:/home/floor/ (limactl copy failed)"
   STEPS_DIR="$VM_LAB/$(basename "$(dirname "$STEPS_FILE")")"
 fi
 mkdir -p "$WORKDIR" || die2 "cannot create workdir: $WORKDIR (FLOOR_SANDBOX_WORKDIR/--workdir)"

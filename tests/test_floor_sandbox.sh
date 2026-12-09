@@ -129,7 +129,7 @@ rm -rf "$TMP/wd"; : > "$TMP/copy.log"; : > "$TMP/shell.log"
 out=$(STUB_VM_USER=floor STUB_COPY_LOG="$TMP/copy.log" STUB_SHELL_LOG="$TMP/shell.log" FLOOR_SANDBOX_LIMACTL="$TMP/bin/limactl-present" FLOOR_SANDBOX_FLOOR_BIN="$TMP/floor-bin" \
   FLOOR_SANDBOX_VM_HOME="$TMP/vmhome" sb linux "$TMP/steps-steppsdir.txt" 2>"$TMP/e"); rc=$?
 is "linux run green with the lab copied in" 0 "$rc"
-has "lab dir copied into the VM" "$(cat "$TMP/copy.log")" ":/home/floor/lab"
+has "lab dir copied to the VM home parent (copy nests inside an existing dest)" "$(cat "$TMP/copy.log")" ":/home/floor/"
 has "STEPS_DIR repointed inside the VM" "$(cat "$TMP/wd"/step-01.out 2>/dev/null)" "STEPS_DIR=/home/floor/lab/"
 has "old lab wiped before the copy (no lab/lab nesting on reruns)" "$(cat "$TMP/shell.log")" "rm -rf /home/floor/lab"
 
