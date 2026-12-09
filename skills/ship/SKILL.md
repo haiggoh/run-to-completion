@@ -33,6 +33,12 @@ the verdicts. It does not re-implement any loop step.
    `ship-config/references/policy.md` — point at it, never restate it. Onboard first when the
    config is missing (`--policy-missing` → `ship-config`). A mode that stops at Branch backup
    or Dev push leaves nothing obtainable by installers — say so when the user picks one.
+   **Ask it when the ship joins the plan, not when its loop is about to run.** If anything stands
+   between now and the launch (a peer session, CI, a review, a long gate), ask it
+   during that wait, batched with any other known human question, while the user is still there:
+   asked at launch, it can meet an empty room (2026-12-08: asked after the user left, ~6 h idle). Run the
+   cheap gates during the wait too (`--test-only` / `--versions-only`, a pin check), and once
+   more right before the real run, because pins drift while you wait.
 4. **Run it.** `cd` to the canonical checkout FIRST, as its own foreground call — the reap
    refuses a shell standing inside the worktree it deletes. Then launch the ship in the
    background to a FRESH log per run, and in the same response launch the vendored watcher on
