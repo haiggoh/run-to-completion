@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-09 — door kit + floor lab + ship-skill exit-code fix + door-kit ship gate
+
 ### Added
 - **Door kit** (`lib/door/`, `bin/door-kit`): POSIX sh helpers that every repo's "doors" (hooks,
   user-facing `bin/*`, menus) use on an untouched Mac — `door_need_python`, `door_once`,
@@ -19,10 +21,6 @@
 - **`ship` skill, step 4:** the background-ship launch line now propagates the ship's real exit
   code (`rc=$?; echo "EXIT:$rc" >> "$L"; exit $rc`) — previously the watcher's notice always
   reported exit 0 no matter how the ship ended.
-
-## [1.13.0] — 2026-12-09
-
-- (release notes go here)
 
 ## [1.12.1] — 2026-12-09 — ship asks the release-mode question when the ship joins the plan
 
