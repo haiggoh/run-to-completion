@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+- **Door kit** (`lib/door/`, `bin/door-kit`): POSIX sh helpers that every repo's "doors" (hooks,
+  user-facing `bin/*`, menus) use on an untouched Mac — `door_need_python`, `door_once`,
+  `door_exec`, and `door_need_uv` (a private, pinned, checksum-verified uv; musl-aware asset
+  choice; never touches PATH or rc files). `door-kit vendor <repo>` writes a generated copy plus
+  `door-kit.json`; `door-kit check <repo>` exits 1 on drift — and **rtc-ship runs it as a gate**
+  whenever the shipped repo carries `lib/door/door-kit.json`, so a hand-edited vendored copy
+  fails the ship. 149 door-kit tests, green under bash 3.2 / sh / dash; shellcheck clean.
+- **`bin/floor-sandbox.sh` + `lab/`**: the floor-lab harness, ported portable (no hardcoded
+  checkout paths, loud-invalid env overrides); `--probe <cmd>` prints exactly one verdict line
+  `WORKS|REASON|SILENT|CRASH <exit> <first stderr line>` for the audit's classifier; `--help`
+  runs without side effects, an unknown flag exits 2.
+
+### Fixed
+- **`ship` skill, step 4:** the background-ship launch line now propagates the ship's real exit
+  code (`rc=$?; echo "EXIT:$rc" >> "$L"; exit $rc`) — previously the watcher's notice always
+  reported exit 0 no matter how the ship ended.
+
 ## [1.12.1] — 2026-12-09 — ship asks the release-mode question when the ship joins the plan
 
 ### Changed

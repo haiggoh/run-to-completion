@@ -69,6 +69,9 @@
 #                   for /bin/bash ("shell floor (bash 3.2)" gate, shim names bash + sh,
 #                   "shell_floor_test_cmd"). Unset = off. A declared floor with no matching
 #                   interpreter FAILS with a root-free install hint, never skips quietly.
+#                   A repo with lib/door/door-kit.json (a vendored door kit) gets a
+#                   "door-kit check" gate after the suite gates: bin/door-kit check . must pass,
+#                   so a hand-edit to a vendored copy fails the ship. No door-kit.json = no gate.
 #                   Ship policy (design 2026-12-07), also legal in the user-level defaults template:
 #                   "release_mode": branch-backup|dev-push|pre-release|full-ship (default full-ship),
 #                   "release_marks": tags-and-releases|tags|none (default tags-and-releases),
@@ -477,6 +480,7 @@ baseline_classify() {  # baseline_classify <label> <failed-log> — RTC_BASELINE
       elif command -v pytest >/dev/null 2>&1; then bcmd="pytest -q tests -p no:cacheprovider"
       else bcmd="python3 -m pytest -q tests -p no:cacheprovider"; fi ;;
     "pre-flight gates") if [ -x "$wt/.rtc/pre-flight.sh" ]; then bcmd="./.rtc/pre-flight.sh"; fi ;;
+    "door-kit check") if [ -f "$wt/lib/door/door-kit.json" ]; then bcmd="bin/door-kit check ."; fi ;;
   esac
   if [ -n "$bcmd" ]; then
     ( cd "$wt" && bash -c "$bcmd" </dev/null >"$bl" 2>&1 ) &
@@ -1624,8 +1628,32 @@ gates() {
   # failure is an ordinary gate failure; a declared floor with no interpreter on the machine
   # FAILS with a root-free install hint, never skips quietly (Do-not 2).
   if [ "$rc" = 0 ] && ! { [ "$FF" = 1 ] && [ -n "$BG_RC" ] && [ "$BG_RC" != 0 ]; }; then
+    # Vendored door-kit drift gate (floor rollout 2026-12-09, Task 5): a repo that vendored
+    # lib/door/ carries door-kit.json with the source checksums; the ship re-checks them so a
+    # hand-edit to a vendored copy fails here. No door-kit.json = no gate (opt-in per repo).
+    if [ -f lib/door/door-kit.json ]; then
+      local dkcmd="bin/door-kit check ."
+      timeout_vs_stall_warn "door-kit check" "$dkcmd"
+      gate_once "door-kit check" "$d/door-kit" "$dkcmd" "$PF_PID" || return 2
+      wrc=$GATE_RC
+      if [ "$GATE_RECOVERED" = 1 ]; then
+        stalls_recovered="$stalls_recovered door-kit check"
+        phase "door-kit check: pass (after one recovered stall)"
+      elif [ "$wrc" = 125 ]; then
+        rc=1; failed_label="door-kit check"; failed_log="$d/door-kit"
+      elif [ "$wrc" = 124 ]; then
+        rc=1; stall_seen=1; failed_label="door-kit check"; failed_log="$d/door-kit"
+        phase "✖ door-kit check STALLED — diagnosis in $d/door-kit.stall"
+      elif [ "$wrc" = 0 ]; then
+        phase "door-kit check: pass"
+      else
+        rc=1; failed_label="door-kit check"; failed_log="$d/door-kit"
+        phase "✖ door-kit check FAILED — the vendored lib/door/ drifted from door-kit.json"
+      fi
+      if [ "$rc" != 0 ] && [ "$wrc" != 125 ]; then ff_cancel_pf "$failed_label"; fi
+    fi
     local frc=0
-    floor_gates "$d" || frc=$?
+    if [ "$rc" = 0 ]; then floor_gates "$d" || frc=$?; fi
     if [ "$frc" = 2 ]; then return 2; fi
     if [ "$frc" != 0 ]; then
       rc=1; failed_label="$FLOOR_FAIL_LABEL"; failed_log="$FLOOR_FAIL_LOG"

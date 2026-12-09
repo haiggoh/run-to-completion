@@ -45,8 +45,10 @@ the verdicts. It does not re-implement any loop step.
    background to a FRESH log per run, and in the same response launch the vendored watcher on
    that log, so the first failure line wakes you immediately instead of at the end of a doomed
    gate retry:
-   `bash "$CLAUDE_PLUGIN_ROOT/scripts/rtc-ship.sh" <worktree-dir> <version> "<title>" > "$L" 2>&1; echo "EXIT:$?" >> "$L"`
-   (append `--no-reap` only if the user asks to keep the worktree) — both launches with
+   `bash "$CLAUDE_PLUGIN_ROOT/scripts/rtc-ship.sh" <worktree-dir> <version> "<title>" > "$L" 2>&1; rc=$?; echo "EXIT:$rc" >> "$L"; exit $rc`
+   (append `--no-reap` only if the user asks to keep the worktree) — `rc=$?; …; exit $rc` makes
+   the background task's own exit the ship's real rc (a trailing `echo "EXIT:$?"` alone exits 0,
+   so the run_in_background notice always reported success). Both launches with
    `run_in_background`, and the watcher:
    `${CLAUDE_PLUGIN_ROOT}/scripts/watch-until --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m`
    On the watcher's DETECTED with a `✖`: read the FAILED/`✖` lines in "$L", report them,
