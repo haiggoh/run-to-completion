@@ -52,6 +52,10 @@ wants a session without MCP servers.
 
 ## Rules
 
+- **Visual verification without screen capture (obs 0191):** in a REAL window, measure with
+  CPR (every read with a timeout); when capture is unavailable, show raw-byte cards for a
+  human verdict and keep them open until a key press; prefer a fake-action harness over a
+  real run to reach the state being verified.
 - **Never fake a real window.** A headless `claude -p`, a backgrounded command, or "please run
   this yourself" is a look-alike. If a step needs a TTY or the user's eyes, use these commands.
 - Credentials never go on a command line or into output: do not echo, print or paste values

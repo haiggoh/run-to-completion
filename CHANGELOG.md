@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-10 — obs 0194/0197/0212/0191: dogfood-hook note, reap-in-finale, ship rules, visual-verify note
+
+### Changed
+
+- obs 0212: when the ship reaps the worktree, the finale line ("… is live") now also announces "worktree <path> was reaped — cd out first", not only the log.
+- obs 0197: ship SKILL.md rules — never bump version surfaces on the ship branch yourself (pass the version; `--bump-versions` rewrites after the rebase); before shipping from a worktree, leave it (reap refuses a shell standing inside, exit 2).
+- obs 0194: ship SKILL.md dogfood rule — a hook change is verified by feeding the INSTALLED script the hook's stdin JSON; the shipping session's live calls still hit the pre-install hook (not a verdict); a fresh `launch-claude-session` is the real end-to-end check.
+- obs 0191: terminal-handoff gains a visual-verification rule (CPR with timeouts in a real window; raw-byte cards for a human verdict when capture is unavailable, kept open until a key press; fake-action harness preferred).
+- obs 0181 was verified already applied (rebase/merge-predecessor rule) — closed with evidence. Gate: shell suites 34/34 + portable 8/8.
+
+- (release notes go here)
+
 ## [1.13.2] — 2026-12-10 — launch-claude-session mirrors a joyia-keyswitch caller's route
 
 ### Fixed

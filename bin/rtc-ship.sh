@@ -1910,6 +1910,7 @@ cleanup() {  # after a CONFIRMED release: reap the shipped worktree, its branch,
       && phase "⚠ worktree $WT no longer exists — any shell or session whose cwd is inside it is orphaned; cd elsewhere (e.g. cd ~) before the next command" \
       && git branch -q -D "$BR" \
       && phase "cleanup: removed worktree $WT and branch $BR"
+    REAPED_WT="$WT"   # obs 0212: the finale must announce the reap, not only the log
     if git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
       cleanup_delete_origin_branch
     fi
@@ -2928,6 +2929,9 @@ else
   cleanup || echo "⚠ cleanup failed; the release itself is done" >&2
 fi
 finale="${PREFIX}${V} is live"
+if [ -n "${REAPED_WT:-}" ]; then
+  finale="$finale — worktree $REAPED_WT was reaped: any shell or session with cwd inside it is orphaned; cd out first (obs 0212)"
+fi
 if [ "$MODE" = dev-push ]; then
   finale="merged and pushed to $DEFAULT_BRANCH — no tag, no release (release_mode: dev-push)"
 elif [ "$RELEASE_DENIED" = 1 ]; then

@@ -27,7 +27,9 @@ the verdicts. It does not re-implement any loop step.
    entry: version = `X.Y.(Z+1)`; title = the CHANGELOG entry's text after the date, else
    the first line of `git log <default>..HEAD`. Print both. AskUserQuestion only when the
    derivation is genuinely ambiguous (header "Version/title", first option "use the
-   derived `<version>` / `<title>`").
+   derived `<version>` / `<title>`"). Never bump version surfaces on the ship branch
+   yourself — pass the version to rtc-ship and let `--bump-versions` rewrite them after
+   the rebase (obs 0197).
 3. **Which release mode — asked every time.** AskUserQuestion, header "Mode", options = the five
    release modes with the repo's configured mode FIRST (as recommended); the table lives in
    `ship-config/references/policy.md` — point at it, never restate it. Onboard first when the
@@ -65,9 +67,14 @@ the verdicts. It does not re-implement any loop step.
 
 ## Rules that still apply
 
+- **Dogfooding a hook change (obs 0194):** feed the INSTALLED script the hook's stdin JSON as
+  the verdict, and remember the shipping session's own live calls still hit the PRE-install
+  hook — a pass/fail there is no verdict. The real end-to-end check is a FRESH session
+  (`launch-claude-session`).
 - The canonical checkout must be clean on the default branch when the config sets
   `require_default_branch_checkout` — back up any foreign dirt byte-identically, never
-  discard it.
+  discard it. Before shipping from a worktree, leave it: the session cwd must not be inside
+  the worktree the reap deletes (rtc-ship refuses, exit 2 — obs 0197).
 - Never force-push; a published tag that is wrong moves only with the user's explicit
   approval (delete + recreate), otherwise fix forward in the next version.
 - **Preparing the next release while its predecessor is still in review.** If release B must contain release A and B's branch is already pushed, merge A's branch into B (never rebase B: it is published) and run B's gate and review in parallel. Gate B's ship on A's TAG existing (`git ls-remote --tags`), never on A's branch; after A ships, merge the default branch into B once more and re-gate if A's tip moved. The ship's own rebase onto the default branch then drops the merge commit and the already-shipped commits by itself.
