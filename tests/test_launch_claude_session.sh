@@ -64,6 +64,23 @@ r=0; grep -qF '<0600 env file>' "$TMP/al.out" && r=1; grep -q '^inherits:' "$TMP
 lcs an direct false no --dry-run
 r=0; [ "$(rc an)" = 2 ] && grep -q 'claude auth login' "$TMP/an.err" || r=1; check $r "nothing to inherit and not logged in => exit 2 with the fix"
 
+echo "== joyia-keyswitch caller (0.77.0 paid-key takeover plan, Task 9) =="
+( export JOYIA_KEYSWITCH_SESSION=1; lcs ks1 wrap false yes --dry-run )
+r=0; grep -qF 'claude-cloud-lean' "$TMP/ks1.out" && ! grep -q '^inherits:' "$TMP/ks1.out" || r=1
+check $r "a joyia-keyswitch session's auto route opens through claude-cloud-lean, not inherit"
+( export JOYIA_KEYSWITCH_SESSION=1; lcs ks4 wrap false yes --dry-run --prompt hi -- --effort high )
+r=0; grep -qF "claude-cloud-lean --effort high -- \"\$(cat <prompt file>)\"" "$TMP/ks4.out" && ! grep -qF 'claude-cloud-lean -- ' "$TMP/ks4.out" || r=1
+check $r "claude-cloud-lean takes claude flags DIRECTLY (its own -- is already in front of them)"
+( export JOYIA_KEYSWITCH_SESSION=1; lcs ks5 wrap false yes --dry-run --prompt hi )
+r=0; grep -qF "claude-cloud-lean -- \"\$(cat <prompt file>)\"" "$TMP/ks5.out" || r=1
+check $r "with no flags the prompt is still guarded by --"
+( export JOYIA_KEYSWITCH_SESSION=1; lcs ks2 wrap false yes --dry-run --route inherit )
+r=0; grep -q '^inherits:' "$TMP/ks2.out" && ! grep -qF 'claude-cloud-lean' "$TMP/ks2.out" || r=1
+check $r "an explicit --route inherit still wins for a joyia-keyswitch session"
+( unset JOYIA_KEYSWITCH_SESSION; lcs ks3 wrap false yes --dry-run )
+r=0; grep -q '^inherits:' "$TMP/ks3.out" && ! grep -qF 'claude-cloud-lean' "$TMP/ks3.out" || r=1
+check $r "without the marker the auto route is unchanged (inherit)"
+
 echo "== explicit routes =="
 lcs ln wrap false yes --dry-run --route launcher --prompt hi -- --effort high
 r=0; grep -qF 'gw agent claude -- --effort high' "$TMP/ln.out" && grep -qF '"$(cat <prompt file>)"' "$TMP/ln.out" || r=1

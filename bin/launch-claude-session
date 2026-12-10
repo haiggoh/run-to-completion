@@ -42,6 +42,8 @@ another program (a launcher). Each run inside a session records the route — ki
 words, lane host, never a credential — in
   ${CLAUDE_CONFIG_DIR:-~/.claude}/launch-claude-session/launch-route.json  (mode 0600)
 so a later call from outside any session (a plain terminal, a scheduled job) can reuse it.
+A caller started by `joyia-keyswitch launch` (JOYIA_KEYSWITCH_SESSION=1: its key comes from a
+helper, not the env) opens --route auto windows through the `claude-cloud-lean` launcher.
 
 Folder trust: a session in a folder Claude Code has not trusted yet stops at the trust prompt,
 never registers, and the launch reads as NOT_STARTED. So by default the --cwd folder is
@@ -266,6 +268,9 @@ def resolve(a: argparse.Namespace, route: lr.Route, inherited: dict[str, str]) -
     has_creds = lr.has_route(inherited)
     learned = read_learned()
     want = a.route
+    if want == 'auto' and os.environ.get('JOYIA_KEYSWITCH_SESSION') == '1':
+        # inherit would copy the gateway URL but not the helper-served key: mirror the lean route
+        return 'launcher', ['claude-cloud-lean']
     if want == 'auto':
         if route.inside_session and route.kind in ('wrapper', 'env'):
             want = 'inherit' if has_creds else 'launcher'
@@ -370,7 +375,11 @@ def main() -> None:
     flags = (['--strict-mcp-config'] if a.lean else []) \
         + (['--settings', os.path.realpath(os.path.expanduser(lean_settings))] if a.lean and lean_settings else []) \
         + [x for d in a.plugin_dir for x in ('--plugin-dir', os.path.realpath(os.path.expanduser(d)))] + extra
-    if mode == 'launcher':
+    direct = mode == 'launcher' and list(words or []) == ['claude-cloud-lean']
+    if direct:  # it puts its own -- before claude's args: another -- would end claude's options
+        argv = ['claude-cloud-lean'] + flags
+        lane = 'launcher:claude-cloud-lean'
+    elif mode == 'launcher':
         argv = list(words or []) + ['--'] + flags      # a launcher parses its own argv; claude's go after --
         lane = f'launcher:{route.launcher_name or (words or ["?"])[0]}'
     else:
@@ -378,7 +387,7 @@ def main() -> None:
         lane = route.lane if mode == 'inherit' else 'anthropic-login'
     # claude reads the prompt as a positional: guard it with -- unless the launcher's own -- already
     # directly precedes it (a prompt starting with '-' would otherwise read as a flag)
-    prompt_sep = '' if mode == 'launcher' and not flags else ' --'
+    prompt_sep = '' if mode == 'launcher' and not flags and not direct else ' --'
     conf_part = f'export CLAUDE_CONFIG_DIR={shlex.quote(os.environ["CLAUDE_CONFIG_DIR"])} && ' if os.environ.get('CLAUDE_CONFIG_DIR') else ''
 
     if a.dry_run:

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.13.2] — 2026-12-10 — launch-claude-session mirrors a joyia-keyswitch caller's route
+
+### Fixed
+- **A window opened from a `joyia-keyswitch launch` session could not log in.** `--route auto`
+  copied the gateway address into the new window but not the key, which that kind of session
+  gets from a helper. Such a caller (`JOYIA_KEYSWITCH_SESSION=1`) now opens windows through
+  `claude-cloud-lean`, the same lean route. An explicit `--route` is still yours to choose.
+  Extra claude flags go straight after `claude-cloud-lean` (it adds its own `--`), so they are
+  never read as prompt text.
+
 ## [1.13.1] — 2026-12-09 — floor lab linux profile fixes (VM ssh user, home dir, lab copy, controls split)
 
 ### Fixed
