@@ -68,6 +68,20 @@ is "  and the merged branch SURVIVES" "topic/merged" "$(branches "$D/main" | gre
 is "  and the shipped worktree survives" "0" "$([ -d "$D/wt" ] && echo 0 || echo 1)"
 has "  and the skip is announced" "$(cat "$D/out")" "cleanup: skipped (--no-reap)"
 is "  and no orphan warning with --no-reap" "0" "$(grep -c 'no longer exists' "$D/out")"
+# A transient skip is PERMANENT in effect — nothing reaps later — so it names what it leaves and the
+# exact prune line (2026-12-10: four --no-reap ships left 4 worktrees + 8 branches nobody tracked).
+has "  and it says the skip is permanent" "$(cat "$D/out")" "PERMANENT: nothing reaps these later"
+has "  and it names the kept worktree and its branch" "$(cat "$D/out")" "/u13/wt (branch feat/ship)"
+has "  and the kept origin branch" "$(cat "$D/out")" "kept: origin/feat/ship"
+has "  and a prune line that removes the worktree BEFORE the branch" "$(cat "$D/out")" \
+    "/u13/wt && git branch -d feat/ship && git push origin --delete feat/ship"
+
+D="$TMP/u13b"; rehearse "$D"
+rc=$(ship_c "$D" RTC_SKIP_CLEANUP=1)
+is "RTC_SKIP_CLEANUP=1 ships" "0" "$rc"
+has "  and it gets the same leftover report as --no-reap" "$(cat "$D/out")" "PERMANENT: nothing reaps these later"
+has "  naming the kept worktree" "$(cat "$D/out")" "/u13b/wt (branch feat/ship)"
+has "  with the prune line" "$(cat "$D/out")" "/u13b/wt && git branch -d feat/ship"
 
 D="$TMP/u14"; rehearse "$D"
 ( cd "$D/main" && git branch topic/merged )
@@ -84,6 +98,9 @@ is "  and the merged branch SURVIVES" "topic/merged" "$(branches "$D/main" | gre
 is "  and the shipped worktree survives" "0" "$([ -d "$D/wt" ] && echo 0 || echo 1)"
 has "  and the skip names the config route" "$(cat "$D/out")" "reap"
 is "  and no orphan warning with reap:false" "0" "$(grep -c 'no longer exists' "$D/out")"
+# A policy is a deliberate choice, never nagged: one quiet line, no leftover report.
+has "  and the skip says it is kept by policy" "$(cat "$D/out")" "cleanup: skipped (reap:false in rtc-ship.json) — kept by policy"
+is "  and no leftover report for a policy skip" "0" "$(grep -c 'PERMANENT' "$D/out")"
 
 D="$TMP/u15"; rehearse "$D"
 python3 - "$D/wt/rtc-ship.json" <<'PY'

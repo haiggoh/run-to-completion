@@ -2925,8 +2925,20 @@ fi
 if [ "${RTC_SKIP_CLEANUP:-0}" = 1 ]; then
   skip_reasons="${skip_reasons:+$skip_reasons, }RTC_SKIP_CLEANUP=1"
 fi
-if [ -n "$skip_reasons" ]; then
-  phase "cleanup: skipped ($skip_reasons) — the worktree, its branch and merged branches are kept"
+if [ "$skip_reasons" = "reap:false in rtc-ship.json" ]; then
+  # A policy is a deliberate choice: one quiet line, never a nag.
+  phase "cleanup: skipped ($skip_reasons) — kept by policy"
+elif [ -n "$skip_reasons" ]; then
+  # A one-ship skip is permanent in effect — nothing reaps later — so name what stays and how to
+  # prune it (2026-12-10: four --no-reap ships left 4 worktrees + 8 branches nobody tracked).
+  phase "cleanup: skipped ($skip_reasons) — PERMANENT: nothing reaps these later"
+  phase "  kept: worktree $WT (branch $BR)"
+  prune="cd $MAIN && git worktree remove $WT && git branch -d $BR"
+  if git rev-parse -q --verify "refs/remotes/origin/$BR" >/dev/null; then
+    phase "  kept: origin/$BR"
+    prune="$prune && git push origin --delete $BR"
+  fi
+  phase "  prune when done: $prune"
 else
   cleanup || echo "⚠ cleanup failed; the release itself is done" >&2
 fi
