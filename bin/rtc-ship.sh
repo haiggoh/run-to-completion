@@ -1605,7 +1605,9 @@ gates() {
       n_suites=$(find tests -maxdepth 1 -name 'test_*' 2>/dev/null | wc -l | tr -d ' '); n_suites=${n_suites:-0}
       n_res=$(grep -cE 'passed|failed|ALL PASS|FAILED|FAILURES|no tests ran' "$d/main" 2>/dev/null || true)
       n_res=${n_res:-0}
-      if [ "$n_res" = 0 ] || { [ "$n_suites" -gt 1 ] && [ "$n_res" = 1 ]; }; then
+      # The count guard is about tests/test_* fan-out: a repo with no test files and a custom
+      # test_cmd (harness repos, scratch fixtures) has nothing to count against.
+      if [ "$n_suites" -gt 0 ] && { [ "$n_res" = 0 ] || { [ "$n_suites" -gt 1 ] && [ "$n_res" = 1 ]; }; }; then
         rc=1; failed_label="tests (config)"; failed_log="$d/main"
         phase "✖ tests (config) FAILED — only $n_res recognisable result line(s) for $n_suites suite file(s) (obs 0241: a fan-out that ran one suite is not a pass)"
         grep -E "FAIL|✖" "$d/main" | head -10 >&2 || :
