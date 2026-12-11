@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_regex_surface.sh — the "regex" EXTRA version surface: a version that lives in SOURCE
 # code (Python `__version__ = "x"`, `VERSION = "x"`, any language), declared with a pattern holding
-# exactly ONE capture group that must match exactly ONCE. Fixture mirrors joyia-keyswitch: a plain
+# exactly ONE capture group that must match exactly ONCE. Fixture mirrors the key-switch helper: a plain
 # repo ("manifest": "", no version file) whose only version surface besides the CHANGELOG is
 # keyswitch/__init__.py — with a DECOY in the same file (MIN_CONFIG_VERSION = "0.1.0") that a
 # scope-blind "first version-looking string" rewrite would clobber.

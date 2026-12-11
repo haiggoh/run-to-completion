@@ -10,7 +10,7 @@
 
 **Goal:** Ship the user's two private window scripts as run-to-completion plugin commands — `run-in-terminal` (run any command in a REAL Terminal window and verify the outcome) and `launch-claude-session` (open a verified Claude Code session that LEARNS how the calling session was launched) — plus a skill so every installer's Claude knows when to use them.
 
-**Architecture:** `bin/run-in-terminal` is a bash-3.2 port of `~/.claude/scripts/sudo-in-terminal.sh` with a generic banner. `bin/launch-claude-session` is a Python port of `~/.claude/scripts/claude-window` whose joyia-specific backend is replaced by route DETECTION: walk the process ancestry to the calling `claude`, classify its parent (wrapper vs shell), and probe `claude auth status --json` in a clean env for a plain login. Detection lives in `bin/claude_launch_route.py` (pure functions + thin collectors) so tests feed fixtures. A new skill `skills/terminal-handoff/` and one sentence in `hooks/nudge.sh` carry the "when to use / never fake it" knowledge.
+**Architecture:** `bin/run-in-terminal` is a bash-3.2 port of `~/.claude/scripts/sudo-in-terminal.sh` with a generic banner. `bin/launch-claude-session` is a Python port of `~/.claude/scripts/claude-window` whose gateway-specific backend is replaced by route DETECTION: walk the process ancestry to the calling `claude`, classify its parent (wrapper vs shell), and probe `claude auth status --json` in a clean env for a plain login. Detection lives in `bin/claude_launch_route.py` (pure functions + thin collectors) so tests feed fixtures. A new skill `skills/terminal-handoff/` and one sentence in `hooks/nudge.sh` carry the "when to use / never fake it" knowledge.
 
 **Tech Stack:** bash 3.2-compatible shell, Python 3 stdlib, AppleScript via `osascript` (macOS Terminal.app only), framework-free shell test suites (repo convention).
 
@@ -18,7 +18,7 @@
 
 ## Global Constraints
 
-1. Repo is PUBLIC (confirmed live: `gh repo view` → PUBLIC). No string `joyia`, no internal hostnames, no `/Users/`, no `~/.claude/` paths may appear in `bin/`, `skills/`, `hooks/`, README or CHANGELOG. (decision)
+1. Repo is PUBLIC (confirmed live: `gh repo view` → PUBLIC). No company name, no internal hostnames, no `/Users/`, no `~/.claude/` paths may appear in `bin/`, `skills/`, `hooks/`, README or CHANGELOG. (decision)
 2. Default route = INHERIT the calling session's credentials (user rule 2026-11-26). A different route only on explicit `--route`, with a printed NOTICE when it differs from the caller's.
 3. A normal Anthropic login (no route env, clean-env `claude auth status --json` → `loggedIn: true`) is a first-class route: launch plain `claude` and copy NO credential variables. (decision)
 4. Credentials and process argv never appear on a command line, in Terminal history, in output, or in a stored file. Launcher words are kept only if every kept token matches `^[A-Za-z0-9._/-]{1,40}$` and none is key-shaped (`^(sk-|ghp_|gho_|eyJ)` or ≥ 32 chars of `[A-Za-z0-9+/_=-]`); otherwise the launcher is `unavailable (unsafe token)` and nothing of it is printed.
@@ -99,7 +99,7 @@ Rules (decision): claude ancestor = first proc with `basename(comm)=='claude'`, 
 **Files:** Create `bin/launch-claude-session`; Test `tests/test_claude_window.sh`.
 
 **Interfaces — Consumes:** Task 1 CLI (driver resolved as `os.path.join(os.path.dirname(os.path.realpath(__file__)), 'run-in-terminal')`, never via PATH); Task 2 `classify`, collectors, `CREDENTIAL_VARS`.
-**Produces:** CLI = `claude-window`'s options with `--backend inherit|joyia` replaced by `--route auto|inherit|launcher|login`, plus `--route-info` (print detected + learned route, launch nothing). Learned file: `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/launch-claude-session/launch-route.json`, mode 0600, keys `kind, launcher, launcher_name, lane, learned_at` — never credential values. Sessions/transcripts dirs also derive from `CLAUDE_CONFIG_DIR`.
+**Produces:** CLI = `claude-window`'s options with `--backend inherit|<gateway>` replaced by `--route auto|inherit|launcher|login`, plus `--route-info` (print detected + learned route, launch nothing). Learned file: `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/launch-claude-session/launch-route.json`, mode 0600, keys `kind, launcher, launcher_name, lane, learned_at` — never credential values. Sessions/transcripts dirs also derive from `CLAUDE_CONFIG_DIR`.
 
 Route semantics (decision):
 - `auto` (default): inside a session → `wrapper`/`env` ⇒ inherit; `login` ⇒ login; `none` ⇒ exit 2. Outside a session → learned `wrapper` with launcher ⇒ launcher; else login probe; else exit 2 naming the learned file and `claude auth login`. Every inside-session detection rewrites the learned file.
@@ -121,7 +121,7 @@ Route semantics (decision):
 - [ ] Skill `terminal-handoff`: description fires on "needs a password/sudo/TTY", "interactive login or prompt", "the user should watch it run", "open a new Claude session/window", "MCP test needs a full interactive session". Body: the two commands and verdicts; the rule *never approximate a real window with a headless or backgrounded run*; always pass `--verify` when an outcome is checkable; route table (auto/inherit/launcher/login) and that auto inherits; "When NOT to use": anything the Bash tool can run directly, headless `-p` jobs, non-macOS.
 - [ ] Nudge: append `For anything needing a real terminal (a password or sudo prompt, an interactive login, a session the user should watch), use run-in-terminal / launch-claude-session from this plugin instead of a headless look-alike.` — add a `test_nudge.sh` case pinning `run-in-terminal`.
 - [ ] README section "Real windows", CHANGELOG `## [1.7.0] - 2026-11-26` entry, plugin.json bump.
-- [ ] Run the full suite: `parallel --will-cite -j 12 bash ::: tests/test_*.sh` → EXIT:0; `grep -rniE 'joyia|/Users/|~/\.claude/' bin skills hooks README.md CHANGELOG.md` → no output (planted check first: the grep must hit a temp file containing `joyia`).
+- [ ] Run the full suite: `parallel --will-cite -j 12 bash ::: tests/test_*.sh` → EXIT:0; `grep -rniE '<company>|/Users/|~/\.claude/' bin skills hooks README.md CHANGELOG.md` → no output (planted check first: the grep must hit a temp file containing `<gateway-cli>`).
 - [ ] Commit — `chore: terminal-handoff skill, nudge line, docs, bump to 1.7.0`; push branch.
 
 ### Task 5: Gate G1, ship, dogfood
@@ -129,7 +129,7 @@ Route semantics (decision):
 - [ ] Final whole-branch review (`/code-review high` over `main...feat/real-window`) plus one free stateless cross-check dispatch of the diff (local:review). Fix Critical/Important red→green.
 - [ ] Ship: `rtc-ship.sh ~/ClaudeWorkspace/.wt/rtc-real-window 1.7.0 "real-window tooling"` (script path from the installed run-to-completion cache). Verify `git ls-remote --tags origin v1.7.0` and `gh release view v1.7.0`. Use `git -C` after — a successful ship reaps the worktree.
 - [ ] Dogfood through the INSTALLED copy (≤ 4 launches): (a) `run-in-terminal --command 'touch $TMPDIR/rw-ok' --verify '[ -f $TMPDIR/rw-ok ]' --label 'dogfood'` → VERIFIED; (b) `launch-claude-session --route-info` from this session → `route=wrapper` with launcher words; (c) `launch-claude-session --prompt 'Reply with exactly OK'` → STARTED + REPLIED; (d) `--route launcher --prompt 'Reply with exactly OK'` → STARTED + REPLIED (assumed: the wrapper forwards args after `--`; this step verifies it).
-- [ ] Seam for user OK: show the shim diff for `~/.claude/scripts/{sudo-in-terminal.sh,claude-window}` (timestamped backups first; shims resolve the newest installed plugin version by numeric sort, never PATH, and map the old `--backend joyia` to `--route launcher`, `--backend inherit` to `--route inherit`) and the CLAUDE.md "Admin rights" trim diff. Apply only on a yes.
+- [ ] Seam for user OK: show the shim diff for `~/.claude/scripts/{sudo-in-terminal.sh,claude-window}` (timestamped backups first; shims resolve the newest installed plugin version by numeric sort, never PATH, and map the old `--backend <gateway>` to `--route launcher`, `--backend inherit` to `--route inherit`) and the CLAUDE.md "Admin rights" trim diff. Apply only on a yes.
 - [ ] Waypoints: close `generic-verified-window` with evidence (tag, test counts); add `project-launcher launch subcommand → launch-claude-session` follow-up.
 
 Receipt: suite EXIT lines, ls-remote/release output, dogfood verdict lines, waypoint ids.
@@ -138,7 +138,7 @@ Receipt: suite EXIT lines, ls-remote/release output, dogfood verdict lines, wayp
 
 - Run tests against the private `~/.claude/scripts` originals → green while the plugin bins are broken → shipped dead commands → tests call `bin/` by repo path only → `help-runs-nothing` uses `$ROOT/bin/…`.
 - Read argv to "debug" detection → key lands in the transcript → leak → print only masked structure → `unsafe-token`, `no-secret-in-output`.
-- Detect wrapper by name `joyia` → passes here, fails every other gateway, leaks the name → structural rule only → GC1 grep + `wrapper-joyia-shape` uses comm `gw`.
+- Detect wrapper by name `<gateway-cli>` → passes here, fails every other gateway, leaks the name → structural rule only → GC1 grep + `wrapper-joyia-shape` uses comm `gw`.
 - Login users refused (today's bug) → "no credentials to inherit" → normal users locked out → `login` route → `auto-login-no-env`.
 - Pipeline hides a failing suite → `| tail` exit 0 → shipped red → redirect to file, read `EXIT:` line.
 - Version bumped in plugin.json only → tag-visibility check reads stale → rtc-ship door + CHANGELOG pin catch it.

@@ -42,7 +42,7 @@ another program (a launcher). Each run inside a session records the route — ki
 words, lane host, never a credential — in
   ${CLAUDE_CONFIG_DIR:-~/.claude}/launch-claude-session/launch-route.json  (mode 0600)
 so a later call from outside any session (a plain terminal, a scheduled job) can reuse it.
-A caller started by `joyia-keyswitch launch` (JOYIA_KEYSWITCH_SESSION=1: its key comes from a
+A caller started by `<key-switch-helper> launch` (JOYIA_KEYSWITCH_SESSION=1: its key comes from a
 helper, not the env) opens --route auto windows through the `claude-cloud-lean` launcher.
 
 Folder trust: a session in a folder Claude Code has not trusted yet stops at the trust prompt,

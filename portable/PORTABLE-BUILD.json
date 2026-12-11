@@ -144,7 +144,7 @@
     "lib/door/door.sh": "201756023b6f6f489c66aada975f29ab7f9c244fd1d2e8fdaee66285ad076aaf",
     "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
     "scripts/door-kit": "76dab7239ed182c88c3880ae4f00fea6823eead14dc491b1e3adf3833e2121b0",
-    "scripts/rtc-ship.sh": "e9722080e0512b00f76d937526fff6de12ce2053853a453ddf7552c2691e4c10",
+    "scripts/rtc-ship.sh": "ab06229e3634940a79894d5ca7a2cd8d9e243de4525673606d15659f911cdf0c",
     "scripts/rtc_changelog.py": "9f48aa49ae1082c9d2a797d82211ecafc323d1610ea514467f84756d409d32aa",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
     "scripts/watch-until": "9945cfc773381e49322e1004eb1d396556d5481c4fd8eafef5a51400d1e4ea31",
@@ -159,7 +159,7 @@
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "cbd9485897b082704e8ae42d90ce21cb1d412e19",
+  "source_commit": "ff8b06d789ab71b63e221b677d4db761738ef363",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }

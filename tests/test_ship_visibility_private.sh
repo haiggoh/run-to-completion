@@ -2,7 +2,7 @@
 # tests/test_ship_visibility_private.sh — the tag-visibility gate for a PRIVATE GitHub repo and for
 # a PLAIN repo without a version file, plus honest gate labels on a plain repo.
 #
-# 2026-11-27/28: joyia-keyswitch (private, "manifest": "", no version_file, version in the
+# 2026-11-27/28: the key-switch helper (private, "manifest": "", no version_file, version in the
 # CHANGELOG + keyswitch/__init__.py) could not ship through rtc: the probe curled
 # raw.githubusercontent.com unauthenticated (404 on a private repo) for a VERSION file the repo
 # does not have, failed 6x AFTER the tag was pushed, and blamed "installers". And the plain-repo

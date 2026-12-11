@@ -2614,7 +2614,7 @@ published_surface() {  # the file on the default branch installers resolve for t
                       # the old code fetched the empty path, got a 404, and read <nothing> forever)
   # A plain repo with NO version file anchors on its CHANGELOG — the same anchor version_gate uses,
   # so the gate and the probe cannot disagree. The old unconditional "VERSION" default polled a
-  # file joyia-keyswitch never had (2026-11-28); VERSION stays the last resort only when no
+  # file the key-switch helper never had (2026-11-28); VERSION stays the last resort only when no
   # changelog is declared either.
   local manifest vfile changelog
   manifest=$(cfg_get "manifest" ".claude-plugin/plugin.json")
@@ -2644,7 +2644,7 @@ published_version() {  # the version the PUBLISHED surface declares, or "" if it
   manifest=$(cfg_get "manifest" ".claude-plugin/plugin.json")
   if repo_is_private; then
     # A PRIVATE repo has no public CDN copy: raw.githubusercontent.com 404s it unauthenticated,
-    # which failed every ship 6x after the tag was pushed (joyia-keyswitch, 2026-11-28). Its
+    # which failed every ship 6x after the tag was pushed (the key-switch helper, 2026-11-28). Its
     # consumers read it authenticated, so the probe does too — still proving the default branch
     # carries the new version.
     body=$(gh api -H "Accept: application/vnd.github.raw" \
