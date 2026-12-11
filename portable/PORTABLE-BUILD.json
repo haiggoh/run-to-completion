@@ -136,7 +136,7 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "5c02cfaa4e8174adb776c4e90e0bdf555de4701486589b9555608cc4434cf0f8",
+    ".claude-plugin/plugin.json": "6d447f25cc1140ae7176544486dfaed158dcb80da2c8366331a83e54e41e7b23",
     "hooks/check-tag-visibility.py": "15fcb5fffbcf5563643edfa8b2f41c8f00006e2dd5a8960d3aa909ac1e39b6e3",
     "hooks/hooks.json": "c8934e1793d3f85e66ef7a45ccdc645f551421bd75384c2b33b28e723baf4588",
     "hooks/nudge.sh": "c802bbe1b1578eb7d9be2bca2d3b95d554c8caf52763a413a6a5b711752744db",
@@ -144,8 +144,8 @@
     "lib/door/door.sh": "201756023b6f6f489c66aada975f29ab7f9c244fd1d2e8fdaee66285ad076aaf",
     "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
     "scripts/door-kit": "76dab7239ed182c88c3880ae4f00fea6823eead14dc491b1e3adf3833e2121b0",
-    "scripts/rtc-ship.sh": "8c2f77efb5d0abf788fbcf0df3d4d9cd0beaf61e2f71c8778f2d57c604927f86",
-    "scripts/rtc_changelog.py": "4b6604e9450d301451b649ccca11c4af1644e49d8ab4e0c90b72058c965ee4a7",
+    "scripts/rtc-ship.sh": "396def44356809e84003736a62f4fe23713231b79ea12f52ae52fa49e03b8dcc",
+    "scripts/rtc_changelog.py": "cefc33d4de49e0df15941642076f59fb3b2097896737e57acce495ce3e78181b",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
     "scripts/watch-until": "9945cfc773381e49322e1004eb1d396556d5481c4fd8eafef5a51400d1e4ea31",
     "skills/autopilot/SKILL.md": "647ea5a822d1e4772d75a8b7e62db66b18c4f9ec1f5de095d946c64e567e2a3f",
@@ -159,7 +159,7 @@
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "97b9274e412fec18fdce2550a93a5511fd458a90",
+  "source_commit": "95cb0bca4782a5b26995a5b9d439bca54c1948c0",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }

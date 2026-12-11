@@ -102,11 +102,12 @@ _UNRELEASED = re.compile(r"##+[ \t]+\[?Unreleased\]?(?![\w.])", re.I)
 _PLACEHOLDER_BODY = "- (release notes go here)"
 
 
-def check(text):
+def check(text, allow_placeholder=False):
     """obs 0208: a reason string when the changelog would ship notes in the wrong place — a
-    populated [Unreleased] section above the top versioned entry, or a placeholder-only top
-    entry body — else None. Fence-aware like every other scan here."""
-    lines = [l for _, l in unfenced(text)]
+    populated [Unreleased] section above the top versioned entry, or (unless allow_placeholder,
+    which version_gate uses right after a bump, when the placeholder is expected and the publish
+    door refuses it separately) a placeholder-only top entry body — else None."""
+    lines = [ln for _, ln in unfenced(text)]
     first_ver = None
     for i, ln in enumerate(lines):
         if _TOP.match(ln):
@@ -120,7 +121,7 @@ def check(text):
                 if body:
                     return "populated [Unreleased] section sits above the top versioned entry"
             break
-    if first_ver is not None:
+    if first_ver is not None and not allow_placeholder:
         body_lines = []
         for bl in lines[first_ver + 1:]:
             if _SAME_LEVEL.match(bl):
@@ -135,26 +136,28 @@ def main(argv):
     if len(argv) == 2 and argv[1] in ("-h", "--help"):
         print((__doc__ or "").strip())
         return 0
-    if not ((len(argv) == 4 and argv[1] == "section")
-            or (len(argv) == 3 and argv[1] in ("top", "check"))):
+    allow_ph = "--allow-placeholder" in argv[1:]
+    args = [a for a in argv[1:] if a != "--allow-placeholder"]
+    if not ((len(args) == 3 and args[0] == "section")
+            or (len(args) == 2 and args[0] in ("top", "check"))):
         print("usage: rtc_changelog.py section <changelog> <version> | top <changelog>"
-              " | check <changelog>  (--help for more)", file=sys.stderr)
+              " | [--allow-placeholder] check <changelog>  (--help for more)", file=sys.stderr)
         return 2
-    with open(argv[2], encoding="utf-8", errors="replace") as fh:
+    with open(args[1], encoding="utf-8", errors="replace") as fh:
         text = fh.read()
-    if argv[1] == "check":
-        reason = check(text)
+    if args[0] == "check":
+        reason = check(text, allow_placeholder=allow_ph)
         if reason:
             print(f"✖ {reason}", file=sys.stderr)
             return 1
         return 0
-    if argv[1] == "top":
+    if args[0] == "top":
         v = top(text)
         if v is None:
             return 3
         print(v)
         return 0
-    body = section(text, argv[3])
+    body = section(text, args[2])
     if body is None:
         return 3
     sys.stdout.write(body)

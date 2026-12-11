@@ -1367,7 +1367,9 @@ changelog_shape_gate() {  # obs 0208: a populated [Unreleased] above the top ver
   local changelog=$2               # or a placeholder-only top body, fails — the release notes
   [ -n "$changelog" ] || return 0  # must be where the release-notes reader will read them.
   [ -f "$top/$changelog" ] || return 0
-  if ! python3 "$RTC_SHIP_DIR/rtc_changelog.py" check "$top/$changelog"; then
+  # --allow-placeholder: right after a bump the top body IS the placeholder and the publish
+  # door below refuses it separately; the [Unreleased]-above-top check applies at every gate.
+  if ! python3 "$RTC_SHIP_DIR/rtc_changelog.py" check --allow-placeholder "$top/$changelog"; then
     echo "✖ CHANGELOG shape would ship notes in the wrong place — refused (obs 0208)" >&2
     return 1
   fi
@@ -1603,7 +1605,9 @@ gates() {
       n_suites=$(find tests -maxdepth 1 -name 'test_*' 2>/dev/null | wc -l | tr -d ' '); n_suites=${n_suites:-0}
       n_res=$(grep -cE 'passed|failed|ALL PASS|FAILED|FAILURES|no tests ran' "$d/main" 2>/dev/null || true)
       n_res=${n_res:-0}
-      if [ "$n_res" = 0 ] || { [ "$n_suites" -gt 1 ] && [ "$n_res" = 1 ]; }; then
+      # The count guard is about tests/test_* fan-out: a repo with no test files and a custom
+      # test_cmd (harness repos, scratch fixtures) has nothing to count against.
+      if [ "$n_suites" -gt 0 ] && { [ "$n_res" = 0 ] || { [ "$n_suites" -gt 1 ] && [ "$n_res" = 1 ]; }; }; then
         rc=1; failed_label="tests (config)"; failed_log="$d/main"
         phase "✖ tests (config) FAILED — only $n_res recognisable result line(s) for $n_suites suite file(s) (obs 0241: a fan-out that ran one suite is not a pass)"
         grep -E "FAIL|✖" "$d/main" | head -10 >&2 || :
