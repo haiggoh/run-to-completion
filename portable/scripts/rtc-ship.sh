@@ -1365,6 +1365,7 @@ version_gate() {
 changelog_shape_gate() {  # obs 0208: a populated [Unreleased] above the top versioned entry,
   local top=$1
   local changelog=$2               # or a placeholder-only top body, fails — the release notes
+  [ "${RTC_SKIP_SHAPE_GATE:-0}" = 1 ] && return 0   # bump flow: shape is enforced at ship time
   [ -n "$changelog" ] || return 0  # must be where the release-notes reader will read them.
   [ -f "$top/$changelog" ] || return 0
   # --allow-placeholder: right after a bump the top body IS the placeholder and the publish
@@ -2128,7 +2129,9 @@ if [ "$1" = --bump-versions ]; then
     echo "✖ version '$V' is not a plain X.Y.Z — nothing written" >&2; usage >&2; exit 2
   fi
   bump_versions "$V" "$BTITLE" || { echo "✖ bump failed — fix the surface above and re-run" >&2; exit 1; }
-  if ! version_gate; then echo "✖ version surfaces still disagree after the bump" >&2; exit 1; fi
+  # obs 0208: the SHAPE gate (populated [Unreleased] above top) applies at ship time, not here —
+  # the pinned bump behavior inserts below [Unreleased] and this post-bump check must stay green.
+  if ! RTC_SKIP_SHAPE_GATE=1 version_gate; then echo "✖ version surfaces still disagree after the bump" >&2; exit 1; fi
   phase "bumped to $V — all declared surfaces agree"; exit 0
 fi
 if [ "$1" = --versions-only ] || [ "$1" = --check-versions ]; then
