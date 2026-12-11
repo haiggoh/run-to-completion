@@ -17,6 +17,7 @@
 #   rtc-ship.sh <worktree-dir> <version> "<release title summary>"   <worktree-dir> must be a LINKED
 #               worktree: the canonical checkout (or any non-work-tree directory) is refused, exit 2
 #   rtc-ship.sh <worktree-dir> <version> "<title>" --no-reap   keep worktree and branches, this ship only
+#               (only when the user asked; it ends by listing what it kept and the prune line)
 #   rtc-ship.sh --test-only <worktree-dir>    run the gates and stamp the tree, ship nothing
 #   rtc-ship.sh --versions-only <worktree-dir>  the version gate alone (fast, pre-commit)
 #   rtc-ship.sh --check-versions <worktree-dir>  alias of --versions-only (check-only, writes nothing)

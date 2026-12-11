@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.14.1] — 2026-12-11 — a skipped reap says what it leaves
+
+### Fixed
+- **A ship refused for a shell standing in its worktree no longer suggests `--no-reap`.** Its one
+  remedy is now: run `cd <canonical checkout>` as its own command, then ship again. The old hint
+  traded a cwd problem for permanent leftovers: on 2026-12-10, four ships took `--no-reap`
+  and kept 4 worktrees and 8 branches that nothing reaped or tracked.
+- **A ship that skips the reap (`--no-reap` or `RTC_SKIP_CLEANUP=1`) now says what it leaves.** It
+  ends with `PERMANENT: nothing reaps these later`, the kept worktree and its branch, the kept
+  origin branch (when there is one), and one `prune when done:` line that removes the worktree
+  before the branch. A `"reap": false` policy stays one quiet line, `kept by policy`. When a policy and
+  a one-ship opt-out both apply, the report is printed.
+
+### Docs
+- ship-config labels the `reap` key in its menu, and `references/policy.md` documents it: what
+  `true` deletes, that `false` is legal in the user-level template, and when `--no-reap` is right
+  (only when the user asked to keep that ship's branch).
+
 ## [1.14.0] — 2026-12-10 — obs 0194/0197/0212/0191: dogfood-hook note, reap-in-finale, ship rules, visual-verify note
 
 ### Changed

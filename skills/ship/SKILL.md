@@ -48,7 +48,9 @@ the verdicts. It does not re-implement any loop step.
    that log, so the first failure line wakes you immediately instead of at the end of a doomed
    gate retry:
    `bash bin/rtc-ship.sh <worktree-dir> <version> "<title>" > "$L" 2>&1; rc=$?; echo "EXIT:$rc" >> "$L"; exit $rc`
-   (append `--no-reap` only if the user asks to keep the worktree) — `rc=$?; …; exit $rc` makes
+   (append `--no-reap` only when the user asked to keep THIS ship's branch; a standing preference
+   is `"reap": false`, set via ship-config per repo or in the template; never use it to get past
+   the standing-shell refusal — `cd` out instead) — `rc=$?; …; exit $rc` makes
    the background task's own exit the ship's real rc (a trailing `echo "EXIT:$?"` alone exits 0,
    so the run_in_background notice always reported success). Both launches with
    `run_in_background`, and the watcher:
@@ -74,7 +76,9 @@ the verdicts. It does not re-implement any loop step.
 - The canonical checkout must be clean on the default branch when the config sets
   `require_default_branch_checkout` — back up any foreign dirt byte-identically, never
   discard it. Before shipping from a worktree, leave it: the session cwd must not be inside
-  the worktree the reap deletes (rtc-ship refuses, exit 2 — obs 0197).
+  the worktree the reap deletes (rtc-ship refuses, exit 2 — obs 0197). A ship that skipped the
+  reap ends with `PERMANENT` and the kept worktree/branches: relay those lines to the user as
+  redundant leftovers and ask whether to prune them — never report them as clean.
 - Never force-push; a published tag that is wrong moves only with the user's explicit
   approval (delete + recreate), otherwise fix forward in the next version.
 - **Preparing the next release while its predecessor is still in review.** If release B must contain release A and B's branch is already pushed, merge A's branch into B (never rebase B: it is published) and run B's gate and review in parallel. Gate B's ship on A's TAG existing (`git ls-remote --tags`), never on A's branch; after A ships, merge the default branch into B once more and re-gate if A's tip moved. The ship's own rebase onto the default branch then drops the merge commit and the already-shipped commits by itself.

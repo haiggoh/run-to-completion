@@ -17,6 +17,7 @@
 #   rtc-ship.sh <worktree-dir> <version> "<release title summary>"   <worktree-dir> must be a LINKED
 #               worktree: the canonical checkout (or any non-work-tree directory) is refused, exit 2
 #   rtc-ship.sh <worktree-dir> <version> "<title>" --no-reap   keep worktree and branches, this ship only
+#               (only when the user asked; it ends by listing what it kept and the prune line)
 #   rtc-ship.sh --test-only <worktree-dir>    run the gates and stamp the tree, ship nothing
 #   rtc-ship.sh --versions-only <worktree-dir>  the version gate alone (fast, pre-commit)
 #   rtc-ship.sh --check-versions <worktree-dir>  alias of --versions-only (check-only, writes nothing)
@@ -2258,7 +2259,9 @@ caller_inside_wt() {  # prints the offending cwd and returns 0 when one lies ins
 if [ "$REAP" = 1 ] && [ "$no_reap_seen" = 0 ] && [ "${RTC_SKIP_CLEANUP:-0}" != 1 ]; then
   if offender=$(caller_inside_wt); then
     echo "✖ this ship reaps $WT, and a shell is standing inside it: $offender" >&2
-    echo "   cd out first — e.g. cd $MAIN — or pass --no-reap to keep the worktree" >&2
+    # One remedy only: offering --no-reap here traded a transient cwd problem for PERMANENT
+    # leftovers (2026-12-10: four ships kept their worktrees and branches that way).
+    echo "   run  cd $MAIN  as its own command first (the reap deletes this directory), then run the ship again" >&2
     exit 2
   fi
 fi
@@ -2923,8 +2926,20 @@ fi
 if [ "${RTC_SKIP_CLEANUP:-0}" = 1 ]; then
   skip_reasons="${skip_reasons:+$skip_reasons, }RTC_SKIP_CLEANUP=1"
 fi
-if [ -n "$skip_reasons" ]; then
-  phase "cleanup: skipped ($skip_reasons) — the worktree, its branch and merged branches are kept"
+if [ "$skip_reasons" = "reap:false in rtc-ship.json" ]; then
+  # A policy is a deliberate choice: one quiet line, never a nag.
+  phase "cleanup: skipped ($skip_reasons) — kept by policy"
+elif [ -n "$skip_reasons" ]; then
+  # A one-ship skip is permanent in effect — nothing reaps later — so name what stays and how to
+  # prune it (2026-12-10: four --no-reap ships left 4 worktrees + 8 branches nobody tracked).
+  phase "cleanup: skipped ($skip_reasons) — PERMANENT: nothing reaps these later"
+  phase "  kept: worktree $WT (branch $BR)"
+  prune="cd $MAIN && git worktree remove $WT && git branch -d $BR"
+  if git rev-parse -q --verify "refs/remotes/origin/$BR" >/dev/null; then
+    phase "  kept: origin/$BR"
+    prune="$prune && git push origin --delete $BR"
+  fi
+  phase "  prune when done: $prune"
 else
   cleanup || echo "⚠ cleanup failed; the release itself is done" >&2
 fi

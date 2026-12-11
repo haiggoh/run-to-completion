@@ -26,7 +26,9 @@ and proves the result with the repo's own gate.
    values in the labels: `tag_prefix`, `manifest`, `changelog`, `version_file`,
    `roadmap`, `extra_version_surfaces`, `assets`, `refresh_plugin`, `test_workers`,
    `python_floor`, `shell_floor`, `python_floor_test_cmd`, `shell_floor_test_cmd`,
-   `default_branch`, `require_default_branch_checkout`, `reap`, plus the ship-policy keys
+   `default_branch`, `require_default_branch_checkout`, `reap` (label it: "true = after a
+   confirmed release delete the worktree, its local + remote branch and other merged branches;
+   false = keep them" — legal in the template too, see `references/policy.md`), plus the ship-policy keys
    `release_mode`, `release_marks`, `found_lint` (validated against the lists in
    `references/policy.md` — an invalid value aborts, never falls through).
    Keys starting with `_` are comments — never edit them. Free-text Other for a new key.

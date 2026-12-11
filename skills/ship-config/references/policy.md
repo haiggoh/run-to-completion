@@ -79,6 +79,19 @@ earlier release), and whose fix would hold up urgent release work:
 - If no open-items store is installed: umbrella bullets and deferrals go into the run's wrap,
   explicitly — never dropped silently.
 
+## Reaping (`reap`)
+
+| Value | What a confirmed release does afterwards |
+|---|---|
+| `true` (default) | Deletes the shipped worktree, its local and remote branch, and every other branch already merged into the default branch (uncommitted files are backed up first) |
+| `false` | Keeps all of them — the user's standing choice; the ship says so in one quiet line (`kept by policy`) |
+
+Legal per repo (`rtc-ship.json`) and in the user-level defaults template, so one setting can opt
+every repo out. For ONE ship only there is `--no-reap` (or `RTC_SKIP_CLEANUP=1`): use it only when
+the user asked to keep that branch. Because nothing reaps later, such a ship ends with
+`PERMANENT`, the kept worktree and branches, and the prune line to run when done. Never use either
+to get past the standing-shell refusal — `cd` to the canonical checkout instead.
+
 ## Holds
 
 - A held branch (committed `.rtc/HOLD`) runs as Branch backup whatever the repo's mode is; the run
