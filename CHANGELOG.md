@@ -14,12 +14,12 @@
 
 - (release notes go here)
 
-## [1.13.2] — 2026-12-10 — launch-claude-session mirrors a joyia-keyswitch caller's route
+## [1.13.2] — 2026-12-10 — launch-claude-session mirrors a key-switch launcher caller's route
 
 ### Fixed
-- **A window opened from a `joyia-keyswitch launch` session could not log in.** `--route auto`
+- **A window opened from a session started by a key-switch launcher could not log in.** `--route auto`
   copied the gateway address into the new window but not the key, which that kind of session
-  gets from a helper. Such a caller (`JOYIA_KEYSWITCH_SESSION=1`) now opens windows through
+  gets from a helper. Such a caller (marked by the launcher's session environment variable) now opens windows through
   `claude-cloud-lean`, the same lean route. An explicit `--route` is still yours to choose.
   Extra claude flags go straight after `claude-cloud-lean` (it adds its own `--`), so they are
   never read as prompt text.
@@ -428,7 +428,7 @@
 
 - A private GitHub repo has no public CDN copy: the probe curled raw.githubusercontent.com
   unauthenticated, got 404 six times AFTER the tag was pushed, and failed the ship blaming
-  "installers" (joyia-keyswitch, 2026-11-28 — which had to document `RTC_TAG_VISIBILITY=0`).
+  "installers" (a private key-switch tool, 2026-11-28 — which had to document `RTC_TAG_VISIBILITY=0`).
   The probe now asks GitHub once (`gh api repos/<slug> --jq .private`) and, for a private repo,
   reads the published surface authenticated (`gh api …/contents/<path>?ref=<branch>`), still
   proving the default branch carries the new version. Public repos keep the raw CDN read; a
@@ -459,7 +459,7 @@ all shell suites 801 passed.
   pattern needs exactly ONE capture group (the version) and must match exactly ONCE: zero matches
   and two or more both fail loudly, never pick one. A bad regex, a missing pattern, or a pattern
   with zero/two groups is refused at load time. The write replaces only the captured span.
-- Motivated by joyia-keyswitch (version only in `keyswitch/__init__.py`, no JSON manifest),
+- Motivated by a private key-switch tool (version only in `keyswitch/__init__.py`, no JSON manifest),
   which had to ship 0.1.2 by hand on 2026-11-27.
 
 ### Fixed — `--bump-versions` on a plain repo (`"manifest": ""`)
