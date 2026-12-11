@@ -42,7 +42,11 @@ rc=$(run_ship "$D" "$D/wt")
 is "own cwd inside the worktree exits 2" "2" "$rc"
 has "  stderr names the worktree being reaped" "$(cat "$D/out")" "reaps $D/wt"
 has "  stderr names the standing shell's cwd" "$(cat "$D/out")" "standing inside"
-has "  stderr gives the cd remedy" "$(cat "$D/out")" "cd out first"
+# tail match: $MAIN comes from git, which resolves macOS /var -> /private/var
+has "  stderr gives the cd remedy with the canonical path" "$(cat "$D/out")" "/c1/main  as its own command"
+# The refusal's only remedy is cd: suggesting --no-reap here made callers take a PERMANENT opt-out
+# to dodge a transient cwd problem (2026-12-10: 4 worktrees + 8 branches survived their releases).
+is "  stderr no longer suggests --no-reap" "0" "$(grep -c -- '--no-reap' "$D/out")"
 is "  origin got NO tag (nothing shipped)" "" "$(git -C "$D/origin.git" tag -l)"
 is "  origin main is untouched" "$before_main" "$(git -C "$D/origin.git" rev-parse refs/heads/main)"
 is "  the worktree was NOT reaped" "yes" "$([ -d "$D/wt" ] && echo yes)"

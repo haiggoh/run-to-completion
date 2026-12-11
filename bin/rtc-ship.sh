@@ -2258,7 +2258,9 @@ caller_inside_wt() {  # prints the offending cwd and returns 0 when one lies ins
 if [ "$REAP" = 1 ] && [ "$no_reap_seen" = 0 ] && [ "${RTC_SKIP_CLEANUP:-0}" != 1 ]; then
   if offender=$(caller_inside_wt); then
     echo "✖ this ship reaps $WT, and a shell is standing inside it: $offender" >&2
-    echo "   cd out first — e.g. cd $MAIN — or pass --no-reap to keep the worktree" >&2
+    # One remedy only: offering --no-reap here traded a transient cwd problem for PERMANENT
+    # leftovers (2026-12-10: four ships kept their worktrees and branches that way).
+    echo "   run  cd $MAIN  as its own command first (the reap deletes this directory), then run the ship again" >&2
     exit 2
   fi
 fi
