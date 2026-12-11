@@ -79,6 +79,13 @@ them here.
   then `main`. Changing it changes where ships land — say that out loud.
 - A declared surface whose file is absent fails the gate (the empty-extraction rule) —
   after adding `roadmap` or `version_file`, the file must exist.
+- **`test_cmd` fan-out recipe (obs 0241):** wrap the WHOLE job list in one group so the pipe
+  binds to all of it — `{ echo 'pytest tests/test_a.py'; echo 'pytest tests/test_b.py'; } | parallel` —
+  never `echo a; echo b; echo c | parallel` (the pipe binds only to the last echo and the gate
+  ran 1 of 14 suites for weeks at exit 0). The gate now prints the executed result-line count
+  and fails on zero lines, or on exactly 1 when the repo has more than one `tests/test_*` file.
+  Whenever `test_cmd` is added or changed, run the planted-failure check: mutate one pinned
+  input and confirm the gate goes RED through the real `rtc-ship.sh --test-only`.
 
 ## When NOT to use
 

@@ -66,6 +66,10 @@ the verdicts. It does not re-implement any loop step.
    `--bump-versions <dir> <version>` (rewrite only the declared surfaces, then run the
    repo's `.rtc/post-bump.sh` if present). Offer these as
    a first AskUserQuestion choice when the user says "check" rather than "ship".
+   After every `--bump-versions`, **show the CHANGELOG diff** (`git diff CHANGELOG.md`) before
+   shipping — the version check reads the first VERSIONED heading, so a populated
+   `[Unreleased]` left above it ships placeholder notes (obs 0208; the door now also refuses
+   that shape via `rtc_changelog.py check`).
 
 ## Rules that still apply
 

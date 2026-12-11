@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.15.0] — 2026-12-12 — obs 0190/0208/0241 + prune-line quoting: fast derived-artefact door, CHANGELOG shape check, executed-suite count in the gate, quoted prune paths
+
+### Changed
+- obs 0190: `version_gate` now runs a derived-freshness check at the FAST door — `scripts/build-portable.py --check` must pass before the long suite starts (previously drift was caught only there, 17 min in; the v1.8.1 ship even merged with stale portable/).
+- obs 0208: new `rtc_changelog.py check <changelog>` fails on a populated `[Unreleased]` section above the top versioned entry or a placeholder-only top body; `version_gate` runs it for every repo (also when the repo has its own `test_version_consistency.sh`). The ship skill now shows the CHANGELOG diff after `--bump-versions`.
+- obs 0241: the `test_cmd` gate prints the executed result-line count (`pass (N result line(s), M suite file(s))`) and FAILS on zero recognisable result lines, or on exactly 1 when the repo has more than one `tests/test_*` file. ship-config gains the whole-job-list grouping recipe plus the planted-failure check.
+- The skip-report prune line single-quotes `$MAIN`/`$WT`/`$BR` (peer review 2026-12-11, user decision recorded in d77af606): a worktree path with a space now pastes and executes as-is (u13d).
+- Pinned by tests/test_gate_suite_count_and_derived_0241_0190.sh, tests/test_changelog_check.py, tests/test_ship_cleanup_optouts.sh (u13*), tests/test_ship_skill_rules_0208_0241.sh; each mutation-checked RED.
+
+
 ## [Unreleased]
 
 ## [1.14.1] — 2026-12-11 — a skipped reap says what it leaves

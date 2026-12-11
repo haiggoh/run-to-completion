@@ -1279,6 +1279,8 @@ version_gate() {
     if ! bash "$top/tests/test_version_consistency.sh"; then
       echo "✖ version surfaces disagree (the repo's own test) — ship refused" >&2; return 1
     fi
+    changelog_shape_gate "$top" "$(cfg_get "changelog" "CHANGELOG.md")" || return 1
+    derived_freshness_gate "$top" || return 1
     return 0
   fi
   # No repo test: check what the config declares. A repo that declares fewer surfaces than it has
@@ -1355,7 +1357,32 @@ version_gate() {
       echo "✖ extra_version_surfaces could not be read (declared surfaces must exist)" >&2; bad=1
     fi
   fi
+  changelog_shape_gate "$top" "$changelog" || bad=1
+  derived_freshness_gate "$top" || bad=1
   return "$bad"
+}
+
+changelog_shape_gate() {  # obs 0208: a populated [Unreleased] above the top versioned entry,
+  local top=$1
+  local changelog=$2               # or a placeholder-only top body, fails — the release notes
+  [ -n "$changelog" ] || return 0  # must be where the release-notes reader will read them.
+  [ -f "$top/$changelog" ] || return 0
+  if ! python3 "$RTC_SHIP_DIR/rtc_changelog.py" check "$top/$changelog"; then
+    echo "✖ CHANGELOG shape would ship notes in the wrong place — refused (obs 0208)" >&2
+    return 1
+  fi
+  return 0
+}
+
+derived_freshness_gate() {  # obs 0190: a derived artefact that must match its source fails at
+  local top=$1 bp="$top/scripts/build-portable.py"  # this FAST door, never only in the full
+  [ -f "$bp" ] || return 0                          # suite (17 min there, seconds here).
+  if ! python3 "$bp" --check >/dev/null 2>&1; then
+    echo "✖ derived artefact drifted (portable/ stale) — regenerate, commit, THEN re-ship:" >&2
+    echo "    python3 scripts/build-portable.py && git add portable && git commit -m 'chore: rebuild portable'" >&2
+    return 1
+  fi
+  return 0
 }
 
 # ----------------------------------------------------------------------------------------------
@@ -1568,7 +1595,21 @@ gates() {
       if [ "$FF" = 1 ]; then
         phase "✖ fail-fast: cancelled tests (config) after pre-flight gates failed (RTC_FAIL_FAST=0 runs every gate)"
       fi
-    elif [ "$wrc" = 0 ]; then phase "tests (config): pass"
+    elif [ "$wrc" = 0 ]; then
+      # obs 0241: the verdict includes HOW MANY suites it executed — a test_cmd pipe bound to
+      # its last segment once ran 1 of 14 suites for weeks with exit 0. Fail on zero result
+      # lines, and on exactly 1 when the repo has more than one tests/test_* file.
+      local n_suites n_res
+      n_suites=$(find tests -maxdepth 1 -name 'test_*' 2>/dev/null | wc -l | tr -d ' '); n_suites=${n_suites:-0}
+      n_res=$(grep -cE 'passed|failed|ALL PASS|FAILED|FAILURES|no tests ran' "$d/main" 2>/dev/null || true)
+      n_res=${n_res:-0}
+      if [ "$n_res" = 0 ] || { [ "$n_suites" -gt 1 ] && [ "$n_res" = 1 ]; }; then
+        rc=1; failed_label="tests (config)"; failed_log="$d/main"
+        phase "✖ tests (config) FAILED — only $n_res recognisable result line(s) for $n_suites suite file(s) (obs 0241: a fan-out that ran one suite is not a pass)"
+        grep -E "FAIL|✖" "$d/main" | head -10 >&2 || :
+      else
+        phase "tests (config): pass ($n_res result line(s), $n_suites suite file(s))"
+      fi
     elif [ "$wrc" = 124 ]; then
       rc=1; stall_seen=1; failed_label="tests (config)"; failed_log="$d/main"
       phase "✖ tests (config) STALLED — diagnosis in $d/main.stall"
@@ -2934,10 +2975,12 @@ elif [ -n "$skip_reasons" ]; then
   # prune it (2026-12-10: four --no-reap ships left 4 worktrees + 8 branches nobody tracked).
   phase "cleanup: skipped ($skip_reasons) — PERMANENT: nothing reaps these later"
   phase "  kept: worktree $WT (branch $BR)"
-  prune="cd $MAIN && git worktree remove $WT && git branch -d $BR"
+  # 2026-12-11 (peer review, user decision d77af606): the PRINTED prune line is pasted as-is,
+  # so quote the interpolated paths — an unquoted path with a space errors on paste.
+  prune="cd '$MAIN' && git worktree remove '$WT' && git branch -d '$BR'"
   if git rev-parse -q --verify "refs/remotes/origin/$BR" >/dev/null; then
     phase "  kept: origin/$BR"
-    prune="$prune && git push origin --delete $BR"
+    prune="$prune && git push origin --delete '$BR'"
   fi
   phase "  prune when done: $prune"
 else

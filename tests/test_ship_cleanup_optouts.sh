@@ -74,15 +74,15 @@ has "  and it says the skip is permanent" "$(cat "$D/out")" "PERMANENT: nothing 
 has "  and it names the kept worktree and its branch" "$(cat "$D/out")" "/u13/wt (branch feat/ship)"
 has "  and the kept origin branch" "$(cat "$D/out")" "kept: origin/feat/ship"
 has "  and a prune line that removes the worktree BEFORE the branch" "$(cat "$D/out")" \
-    "/u13/wt && git branch -d feat/ship && git push origin --delete feat/ship"
+    "/u13/wt' && git branch -d 'feat/ship' && git push origin --delete 'feat/ship'"
 
 D="$TMP/u13b"; rehearse "$D"
 rc=$(ship_c "$D" RTC_SKIP_CLEANUP=1)
 is "RTC_SKIP_CLEANUP=1 ships" "0" "$rc"
 has "  and it gets the same leftover report as --no-reap" "$(cat "$D/out")" "PERMANENT: nothing reaps these later"
 has "  naming the kept worktree" "$(cat "$D/out")" "/u13b/wt (branch feat/ship)"
-has "  with the prune line" "$(cat "$D/out")" "/u13b/wt && git branch -d feat/ship"
-has "  including the origin branch" "$(cat "$D/out")" "git branch -d feat/ship && git push origin --delete feat/ship"
+has "  with the prune line" "$(cat "$D/out")" "/u13b/wt' && git branch -d 'feat/ship'"
+has "  including the origin branch" "$(cat "$D/out")" "git branch -d 'feat/ship' && git push origin --delete 'feat/ship'"
 
 # The push floor only WARNS when origin refuses the feature branch and the ship goes on (merge push
 # is the real publish), so a release can end with no origin/<br>: then no origin line, no push part.
@@ -99,6 +99,23 @@ is "  (precondition: origin really has no feat/ship)" "" \
 has "  it still names the kept worktree" "$(cat "$D/out")" "/u13c/wt (branch feat/ship)"
 is "  but no kept: origin line" "0" "$(grep -c 'kept: origin/' "$D/out")"
 is "  and no push part in the prune line" "0" "$(grep -c 'push origin --delete' "$D/out")"
+
+# 2026-12-11 (peer review, user decision d77af606): a worktree path WITH A SPACE must print a
+# prune line that is quoted AND executes as-is when pasted.
+D="$TMP/u13d"; rehearse "$D"
+git -C "$D/main" worktree remove --force "$D/wt"
+git -C "$D/main" worktree add -q "$D/my wt" feat/ship
+rc=$( cd "$D/main" && env CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 RTC_SKIP_CLEANUP=1 \
+      RTC_PLUGIN_CACHE="$D/cache" RTC_BACKUP_DIR="$TMP/bk" RTC_TAG_VISIBILITY_DELAY=0 \
+      PUBLISHED_VERSION=0.2.0 RTC_SHIP_LOG_DIR="$D/logs" bash "$ROOT/bin/rtc-ship.sh" "$D/my wt" 0.2.0 'second' >"$D/out" 2>&1; echo $? )
+is "u13d: a ship from a space-in-path worktree still ships" "0" "$rc"
+has "  and its prune line quotes the space path" "$(cat "$D/out")" "git worktree remove '$D/my wt'"
+prune=$(grep 'prune when done:' "$D/out" | sed 's/.*prune when done: //')
+orig=$PWD
+cd / || exit 1   # leave the scratch tree before the pasted prune removes it (getcwd noise)
+out=$(bash -c "$prune" 2>&1); prc=$?
+is "  and the printed prune line executes as-is (space in path)" "0" "$prc"
+cd "$orig" || exit 1
 
 D="$TMP/u14"; rehearse "$D"
 ( cd "$D/main" && git branch topic/merged )

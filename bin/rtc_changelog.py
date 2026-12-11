@@ -13,11 +13,16 @@ Usage:
   rtc_changelog.py top <changelog>
       Print the version of the first entry heading (`##`+, either bracket style) outside a
       fence — the version gate's "top entry". Exit 3 when there is none.
+  rtc_changelog.py check <changelog>
+      obs 0208: exit 1 when a POPULATED [Unreleased] section sits above the top versioned
+      entry, or the top entry's body is the placeholder — the version check must fail when the
+      release notes are not where the reader (release notes) will read them. Exit 0 otherwise.
   rtc_changelog.py --help
 
 Library (sys.path.insert the bin dir): unfenced(text), mask(text), versions(text), top(text),
-section(text, version).
-Exit codes: 0 ok · 2 usage error · 3 no entry (for <version>, or no versioned heading at all).
+section(text, version), check(text).
+Exit codes: 0 ok · 1 check failed · 2 usage error · 3 no entry (for <version>/top, or no
+versioned heading at all).
 Environment: none.
 """
 import re
@@ -93,16 +98,56 @@ def section(text, version):
     return None if start is None else "".join(lines[start:])
 
 
+_UNRELEASED = re.compile(r"##+[ \t]+\[?Unreleased\]?(?![\w.])", re.I)
+_PLACEHOLDER_BODY = "- (release notes go here)"
+
+
+def check(text):
+    """obs 0208: a reason string when the changelog would ship notes in the wrong place — a
+    populated [Unreleased] section above the top versioned entry, or a placeholder-only top
+    entry body — else None. Fence-aware like every other scan here."""
+    lines = [l for _, l in unfenced(text)]
+    first_ver = None
+    for i, ln in enumerate(lines):
+        if _TOP.match(ln):
+            first_ver = i
+            break
+    for i, ul in enumerate(lines):
+        if _UNRELEASED.match(ul):
+            if first_ver is not None and i < first_ver:
+                body = [bl for bl in lines[i + 1:first_ver]
+                        if bl.strip() and not bl.lstrip().startswith("#")]
+                if body:
+                    return "populated [Unreleased] section sits above the top versioned entry"
+            break
+    if first_ver is not None:
+        body_lines = []
+        for bl in lines[first_ver + 1:]:
+            if _SAME_LEVEL.match(bl):
+                break
+            body_lines.append(bl)
+        if "\n".join(body_lines).strip() in ("", _PLACEHOLDER_BODY):
+            return "top entry body is the placeholder"
+    return None
+
+
 def main(argv):
     if len(argv) == 2 and argv[1] in ("-h", "--help"):
         print((__doc__ or "").strip())
         return 0
-    if not ((len(argv) == 4 and argv[1] == "section") or (len(argv) == 3 and argv[1] == "top")):
+    if not ((len(argv) == 4 and argv[1] == "section")
+            or (len(argv) == 3 and argv[1] in ("top", "check"))):
         print("usage: rtc_changelog.py section <changelog> <version> | top <changelog>"
-              "  (--help for more)", file=sys.stderr)
+              " | check <changelog>  (--help for more)", file=sys.stderr)
         return 2
     with open(argv[2], encoding="utf-8", errors="replace") as fh:
         text = fh.read()
+    if argv[1] == "check":
+        reason = check(text)
+        if reason:
+            print(f"✖ {reason}", file=sys.stderr)
+            return 1
+        return 0
     if argv[1] == "top":
         v = top(text)
         if v is None:
