@@ -81,5 +81,13 @@ mkrepo "$TMP/d-none" '' 1 skip
 rc=$(vgate "$TMP/d-none")
 is "no build-portable.py => door unchanged" "pass" "$(verdict "$rc" "$rc")"
 
+echo "== obs 0208 wired into the real version gate: populated [Unreleased] fails --versions-only =="
+mkrepo "$TMP/v-unrel" '' 1 0
+printf '# Changelog\n\n## [Unreleased]\n\n- real notes written here\n\n## 0.1.0\n\nx\n' > "$TMP/v-unrel/CHANGELOG.md"
+( cd "$TMP/v-unrel" && git add -A && git -c user.email=t@t -c user.name=t commit -qm unrel )
+rc=$(vgate "$TMP/v-unrel")
+is "populated [Unreleased] above top => --versions-only FAILS" "fail" "$(verdict "$rc" "$rc")"
+has "  and the refusal names the Unreleased section" "$(cat "$TMP/v-unrel/log/vout")" "Unreleased"
+
 printf '\npassed %d, failed %d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

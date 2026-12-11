@@ -1367,7 +1367,9 @@ changelog_shape_gate() {  # obs 0208: a populated [Unreleased] above the top ver
   local changelog=$2               # or a placeholder-only top body, fails — the release notes
   [ -n "$changelog" ] || return 0  # must be where the release-notes reader will read them.
   [ -f "$top/$changelog" ] || return 0
-  if ! python3 "$RTC_SHIP_DIR/rtc_changelog.py" check "$top/$changelog"; then
+  # --allow-placeholder: right after a bump the top body IS the placeholder and the publish
+  # door below refuses it separately; the [Unreleased]-above-top check applies at every gate.
+  if ! python3 "$RTC_SHIP_DIR/rtc_changelog.py" check --allow-placeholder "$top/$changelog"; then
     echo "✖ CHANGELOG shape would ship notes in the wrong place — refused (obs 0208)" >&2
     return 1
   fi

@@ -117,6 +117,21 @@ out=$(bash -c "$prune" 2>&1); prc=$?
 is "  and the printed prune line executes as-is (space in path)" "0" "$prc"
 cd "$orig" || exit 1
 
+# 2026-12-11 (QC): $MAIN is quoted too — a CANONICAL checkout path with a space must not break
+# the pasted prune line's leading `cd`.
+D="$TMP/sp ace"; rehearse "$D"
+rc=$( cd "$D/main" && env CALLS="$D/calls" PATH="$D/bin:$PATH" RTC_SKIP_TESTS=1 RTC_SKIP_CLEANUP=1 \
+      RTC_MAIN="$D/main" RTC_PLUGIN_CACHE="$D/cache" RTC_BACKUP_DIR="$TMP/bk" RTC_TAG_VISIBILITY_DELAY=0 \
+      PUBLISHED_VERSION=0.2.0 RTC_SHIP_LOG_DIR="$D/logs" bash "$ROOT/bin/rtc-ship.sh" "$D/wt" 0.2.0 'second' >"$D/out" 2>&1; echo $? )
+is "u13e: a ship with a space in the CANONICAL path still ships" "0" "$rc"
+has "  and the prune line quotes the canonical path" "$(cat "$D/out")" "cd '$D/main' &&"
+prune=$(grep 'prune when done:' "$D/out" | sed 's/.*prune when done: //')
+orig=$PWD
+cd / || exit 1
+bash -c "$prune" >/dev/null 2>&1; prc=$?
+is "  and the prune line executes as-is (space in MAIN)" "0" "$prc"
+cd "$orig" || exit 1
+
 D="$TMP/u14"; rehearse "$D"
 ( cd "$D/main" && git branch topic/merged )
 python3 - "$D/wt/rtc-ship.json" <<'PY'
