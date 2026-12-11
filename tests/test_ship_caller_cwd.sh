@@ -47,6 +47,8 @@ has "  stderr gives the cd remedy with the canonical path" "$(cat "$D/out")" "/c
 # The refusal's only remedy is cd: suggesting --no-reap here made callers take a PERMANENT opt-out
 # to dodge a transient cwd problem (2026-12-10: 4 worktrees + 8 branches survived their releases).
 is "  stderr no longer suggests --no-reap" "0" "$(grep -c -- '--no-reap' "$D/out")"
+is "  nor the env route to the same opt-out" "0" "$(grep -c 'RTC_SKIP_CLEANUP' "$D/out")"
+has "  and says to run the ship again after the cd" "$(cat "$D/out")" "then run the ship again"
 is "  origin got NO tag (nothing shipped)" "" "$(git -C "$D/origin.git" tag -l)"
 is "  origin main is untouched" "$before_main" "$(git -C "$D/origin.git" rev-parse refs/heads/main)"
 is "  the worktree was NOT reaped" "yes" "$([ -d "$D/wt" ] && echo yes)"

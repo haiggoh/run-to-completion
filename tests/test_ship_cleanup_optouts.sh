@@ -82,6 +82,23 @@ is "RTC_SKIP_CLEANUP=1 ships" "0" "$rc"
 has "  and it gets the same leftover report as --no-reap" "$(cat "$D/out")" "PERMANENT: nothing reaps these later"
 has "  naming the kept worktree" "$(cat "$D/out")" "/u13b/wt (branch feat/ship)"
 has "  with the prune line" "$(cat "$D/out")" "/u13b/wt && git branch -d feat/ship"
+has "  including the origin branch" "$(cat "$D/out")" "git branch -d feat/ship && git push origin --delete feat/ship"
+
+# The push floor only WARNS when origin refuses the feature branch and the ship goes on (merge push
+# is the real publish), so a release can end with no origin/<br>: then no origin line, no push part.
+D="$TMP/u13c"; rehearse "$D"
+cat > "$D/origin.git/hooks/pre-receive" <<'HOOK'
+#!/bin/sh
+while read -r _old _new ref; do case "$ref" in refs/heads/feat/*) exit 1 ;; esac; done
+HOOK
+chmod +x "$D/origin.git/hooks/pre-receive"
+rc=$(ship_c "$D" RTC_SKIP_CLEANUP=1)
+is "a ship whose feature-branch push origin refuses still ships" "0" "$rc"
+is "  (precondition: origin really has no feat/ship)" "" \
+   "$(git -C "$D/origin.git" for-each-ref --format='%(refname:short)' refs/heads | grep -x feat/ship || echo '')"
+has "  it still names the kept worktree" "$(cat "$D/out")" "/u13c/wt (branch feat/ship)"
+is "  but no kept: origin line" "0" "$(grep -c 'kept: origin/' "$D/out")"
+is "  and no push part in the prune line" "0" "$(grep -c 'push origin --delete' "$D/out")"
 
 D="$TMP/u14"; rehearse "$D"
 ( cd "$D/main" && git branch topic/merged )
@@ -101,6 +118,22 @@ is "  and no orphan warning with reap:false" "0" "$(grep -c 'no longer exists' "
 # A policy is a deliberate choice, never nagged: one quiet line, no leftover report.
 has "  and the skip says it is kept by policy" "$(cat "$D/out")" "cleanup: skipped (reap:false in rtc-ship.json) — kept by policy"
 is "  and no leftover report for a policy skip" "0" "$(grep -c 'PERMANENT' "$D/out")"
+is "  and no kept:/prune lines for a policy skip" "0" "$(grep -c 'kept:\|prune when done' "$D/out")"
+
+# Policy AND a one-ship opt-out together: the flag is the stronger signal, so the leftover report wins.
+D="$TMP/u14b"; rehearse "$D"
+python3 - "$D/wt/rtc-ship.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p)); d["reap"] = False
+open(p, "w").write(json.dumps(d, indent=2) + "\n")
+PY
+( cd "$D/wt" && git add -A && git commit -qm 'opt out of reaping' )
+rc=$(ship "$D" 0.2.0 'second' --no-reap)
+is "reap:false plus --no-reap ships" "0" "$rc"
+has "  and the leftover report is printed (flag beats the quiet policy line)" "$(cat "$D/out")" \
+    "PERMANENT: nothing reaps these later"
+is "  and the quiet policy line is NOT used" "0" "$(grep -c 'kept by policy' "$D/out")"
 
 D="$TMP/u15"; rehearse "$D"
 python3 - "$D/wt/rtc-ship.json" <<'PY'
