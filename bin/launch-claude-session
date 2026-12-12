@@ -19,7 +19,15 @@ Options:
                        gateway CLI that started this session; it picks its own key.
                        login: plain `claude` on the normal Anthropic login, nothing copied.
   --route-info         print the detected and the learned route; launch nothing
-  --lean               --strict-mcp-config (no MCP servers), plus --settings FILE when
+  --surface auto|terminal|herdr|desktop
+                       where the window opens. auto (default): where the CALLER runs — a Terminal
+                       window, a tab in the caller's Herdr space, or a Claude Desktop draft
+                       (detected by lib/spawn/spawn.sh). terminal keeps the verified Terminal
+                       window below. herdr / desktop open through the spawn kit and relay its
+                       result line (SPAWNED / FELL_BACK / FAILED); STARTED/REPLIED verification is
+                       Terminal-only. A Desktop draft needs you to press Send and carries only
+                       the prompt and folder (no route, no flags).
+  --lean             --strict-mcp-config (no MCP servers), plus --settings FILE when
                        LAUNCH_CLAUDE_LEAN_SETTINGS is set. Default is FULL: your normal MCP
                        servers, settings and plugins.
   --cwd DIR            directory the session starts in (default: the current directory)
@@ -72,7 +80,9 @@ Environment variables read:
   test-only seams, each validated (invalid => exit 2):
   LCS_TEST_ANCESTRY_JSON  file with a process-ancestry list replacing the live process tree
   LCS_TEST_LOGIN_CLEAN    true|false replacing the clean `claude auth status` probe
-  LCS_TEST_DRIVER         executable used instead of the sibling run-in-terminal
+  LCS_TEST_DRIVER         executable used instead of the sibling run-in-terminal (also pins --surface auto
+                          to the Terminal path)
+  SPAWN_SINK, SPAWN_HC_BIN, SPAWN_NOTIFY   read by the spawn kit (see lib/spawn/spawn.sh --help)
   LCS_TEST_TTY_MAP        pid:tty[,pid:tty...] replacing the live tty lookup of a session pid
   CLAUDE_CONFIG_DIR, when set, is carried into the window on every route (a path, not a secret).
 """
@@ -99,6 +109,8 @@ PROJECTS = os.path.join(CONF, 'projects')
 LEARNED = os.path.join(CONF, 'launch-claude-session', 'launch-route.json')
 POLL_S = 2
 ROUTES = ('auto', 'inherit', 'launcher', 'login')
+SURFACES = ('auto', 'terminal', 'herdr', 'desktop')
+SPAWN = os.path.join(HERE, '..', 'lib', 'spawn', 'spawn.sh')   # the vendored-or-source spawn kit
 
 
 def die(msg: str) -> None:
@@ -115,6 +127,7 @@ def parse(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     p.add_argument('-h', '--help', action='store_true')
     p.add_argument('--route', default='auto')
     p.add_argument('--route-info', action='store_true')
+    p.add_argument('--surface', default='auto')
     p.add_argument('--lean', action='store_true')
     p.add_argument('--cwd', default=os.getcwd())
     p.add_argument('--plugin-dir', action='append', default=[])
@@ -136,7 +149,52 @@ def parse(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         die('--start-timeout must be > 0 and --wait-reply >= 0 (seconds)')
     if a.route not in ROUTES:
         die(f'--route {a.route!r}: expected one of {", ".join(ROUTES)}')
+    if a.surface not in SURFACES:
+        die(f'--surface {a.surface!r}: expected one of {", ".join(SURFACES)}')
     return a, extra
+
+
+def resolve_surface(a: argparse.Namespace) -> str:
+    """terminal | herdr | desktop. `auto` asks the spawn kit where the CALLER runs; the Terminal
+    driver seam (LCS_TEST_DRIVER) and a kit that cannot answer both mean terminal, the latter announced."""
+    if a.surface != 'auto':
+        return a.surface
+    if os.environ.get('LCS_TEST_DRIVER'):
+        return 'terminal'
+    try:
+        r = subprocess.run([SPAWN, 'detect'], capture_output=True, text=True, timeout=15, check=False)
+        word = r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired) as err:
+        print(f'NOTICE: could not detect the caller surface ({err}); opening a Terminal window')
+        return 'terminal'
+    if r.returncode != 0 or word not in ('terminal', 'herdr', 'desktop', 'none'):
+        print(f'NOTICE: surface detection failed (exit {r.returncode}); opening a Terminal window')
+        return 'terminal'
+    return 'terminal' if word == 'none' else word
+
+
+def open_via_kit(surface: str, a: argparse.Namespace, cwd: str, cmd: str, prompt_file: 'str | None') -> int:
+    """Open the session through lib/spawn/spawn.sh (herdr tab or Desktop draft). The kit's result
+    lines are relayed verbatim; no start/reply verification here (that is Terminal-window logic)."""
+    args = [SPAWN, 'open', '--surface', surface, '--cwd', cwd, '--title', a.label]
+    if surface == 'desktop':
+        if prompt_file:
+            args += ['--prompt-file', prompt_file]
+        args += ['--', 'claude']           # a Desktop link carries a prompt and a folder, not argv
+    else:
+        args += ['--', '/bin/sh', '-c', cmd]   # the same command string a Terminal window would run
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, check=False)
+    except OSError as err:
+        print(f'FAILED spawn kit not runnable: {err}')
+        return 1
+    if r.stdout:
+        print(r.stdout.rstrip())
+    if r.stderr.strip():
+        print(r.stderr.rstrip(), file=sys.stderr)
+    if r.returncode == 0 and 'SPAWNED' in r.stdout:
+        print(f'NOTE: opened on {surface}; STARTED/REPLIED verification applies to Terminal windows only')
+    return 2 if r.returncode == 2 else (0 if r.returncode == 0 else 1)
 
 
 def detect() -> lr.Route:
@@ -370,6 +428,7 @@ def main() -> None:
 
     inherited = {k: v for k, v in os.environ.items() if lr.CREDENTIAL_VARS.match(k)}
     mode, words = resolve(a, route, inherited)
+    surface = resolve_surface(a)
     if not a.no_pre_trust:
         pre_trust_folder(cwd, a.dry_run)
     flags = (['--strict-mcp-config'] if a.lean else []) \
@@ -396,6 +455,8 @@ def main() -> None:
         print(f'{env_part}{conf_part}cd {shlex.quote(cwd)} && ' + ' '.join(shlex.quote(x) for x in argv) + prompt_part)
         if mode == 'inherit':
             print('inherits:', ' '.join(sorted(inherited)), f'(lane {lane})')
+        if surface != 'terminal':
+            print(f'surface={surface} (opened through lib/spawn/spawn.sh; no STARTED/REPLIED verification)')
         sys.exit(0)
 
     temp_files: list[str] = []
@@ -407,6 +468,17 @@ def main() -> None:
         env_file = private_file('launch-claude-session-env-', ''.join(f'export {k}={shlex.quote(v)}\n' for k, v in sorted(inherited.items())))
         temp_files.append(env_file)
         cmd = f'. {shlex.quote(env_file)} && rm -f {shlex.quote(env_file)} && {cmd}'
+
+    if surface != 'terminal':
+        try:
+            rc = open_via_kit(surface, a, cwd, cmd, temp_files[0] if prompt else None)
+        finally:
+            for f in temp_files:    # the Herdr command sources + deletes the env file; a failed open must not leave it
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+        sys.exit(rc)
 
     fd, marker = tempfile.mkstemp(prefix='launch-claude-session-marker-')
     os.close(fd)

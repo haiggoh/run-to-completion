@@ -112,6 +112,41 @@ FAKE_UNAME=Linux run lin --command 'echo hi'
 r=0; [ "$(rc lin)" = 2 ] && grep -q 'needs macOS Terminal.app' "$TMP/lin.err" && [ ! -e "$TMP/lin.osa" ] || r=1
 check $r "non-macOS exits 2 before opening anything"
 
+echo "== --surface (native-surface spawning) =="
+# Fenced: SPAWN_SINK (the kit acts on nothing), stub hc + launchctl on PATH, fake osascript for Terminal.
+unset HC_TERMINAL_ID CLAUDE_CODE_ENTRYPOINT
+printf '#!/bin/sh\n[ "${1:-}" = managername ] && printf "%%s\\n" "${FAKE_MANAGER:-Aqua}"\nexit 0\n' > "$FAKEBIN/launchctl"
+printf '#!/bin/sh\nif [ "${1:-}" = get ]; then [ "${2:-}" = tab1 ] && { printf "{\\"state\\":\\"live\\",\\"labels\\":{\\"herdr.space\\":\\"sp1\\"}}\\n"; exit 0; }; exit 1; fi\n[ "${1:-}" = run ] && { echo tb-1; exit 0; }\nexit 1\n' > "$FAKEBIN/hc"
+chmod +x "$FAKEBIN/launchctl" "$FAKEBIN/hc"
+export SPAWN_HC_BIN="$FAKEBIN/hc" SPAWN_NOTIFY=0
+sinkrun() { local c=$1; shift; : > "$TMP/$c.sink"; SPAWN_SINK="$TMP/$c.sink" run "$c" "$@"; }
+flip() { echo "$TMP/$1.flip"; }   # verify that fails on the pre-check and passes on the next poll
+VF() { printf '[ -e %s ] || { : > %s; false; }' "$(flip "$1")" "$(flip "$1")"; }
+
+sinkrun sfa --surface bogus --command 'echo hi'
+r=0; [ "$(rc sfa)" = 2 ] && grep -q 'bogus' "$TMP/sfa.err" || r=1; check $r "unknown --surface exits 2 naming it"
+sinkrun sfb --surface desktop --command 'echo hi'
+r=0; [ "$(rc sfb)" = 2 ] && grep -qi 'desktop' "$TMP/sfb.err" && [ ! -e "$TMP/sfb.osa" ] || r=1
+check $r "--surface desktop exits 2 (no terminal for a password prompt) and opens nothing"
+HC_TERMINAL_ID=tab1 sinkrun sfc --surface herdr --command 'sudo true' --label "it's a test" --verify "$(VF sfc)"
+r=0; [ "$(rc sfc)" = 0 ] && grep -q '^SPAWNED herdr sink' "$TMP/sfc.out" && grep -q '^VERIFIED' "$TMP/sfc.out" || r=1
+check $r "--surface herdr opens a Herdr tab through the kit, then polls --verify (SPAWNED herdr, VERIFIED)"
+r=0; [ ! -e "$TMP/sfc.osa" ] || r=1; check $r "--surface herdr drives no Terminal window"
+r=0; grep -q 'sudo true' "$TMP/sfc.sink" && grep -q "Claude opened this window to it" "$TMP/sfc.sink" && grep -q 'unset CLAUDE_CODE_CHILD_SESSION' "$TMP/sfc.sink" && ! grep -q 'tell application' "$TMP/sfc.sink" || r=1
+check $r "the Herdr command carries the command, the banner and the session-identity scrub"
+HC_TERMINAL_ID=tab1 sinkrun sfd --surface herdr --command 'echo hi'
+r=0; [ "$(rc sfd)" = 0 ] && grep -q '^SPAWNED herdr' "$TMP/sfd.out" && grep -q '^OPENED' "$TMP/sfd.out" || r=1; check $r "herdr without --verify reports OPENED, cannot confirm"
+sinkrun sfh --surface herdr --command 'echo hi' --verify "$(VF sfh)"
+r=0; grep -q '^FELL_BACK herdr terminal no-terminal-id' "$TMP/sfh.out" || r=1; check $r "explicit herdr outside a Herdr terminal falls back to Terminal, announced"
+HC_TERMINAL_ID=tab1 sinkrun sfe --command 'sudo true' --verify "$(VF sfe)"
+r=0; [ "$(rc sfe)" = 0 ] && grep -q '^SPAWNED herdr' "$TMP/sfe.out" && [ ! -e "$TMP/sfe.osa" ] || r=1
+check $r "auto inside a verified Herdr terminal opens a Herdr tab"
+CLAUDE_CODE_ENTRYPOINT=claude-desktop-3p sinkrun sff --command 'sudo true' --verify "$(VF sff)" --timeout 4
+r=0; grep -qi 'desktop' "$TMP/sff.out" && grep -q 'do script' "$TMP/sff.osa" 2>/dev/null && [ "$(wc -l < "$TMP/sff.sink" | tr -d ' ')" = 0 ] || r=1
+check $r "auto from a Desktop session opens a real Terminal window and says why"
+HC_TERMINAL_ID=tab1 FAKE_MANAGER=Background sinkrun sfg --surface herdr --command 'echo hi' --verify "$(VF sfg)"
+r=0; [ "$(rc sfg)" = 1 ] && grep -q '^FAILED' "$TMP/sfg.out" || r=1; check $r "a kit FAILED is relayed with exit 1"
+
 echo
 echo "run-in-terminal: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -25,6 +25,8 @@ COMMAND=""
 VERIFY=""
 TIMEOUT=300
 WATCH=""          # set here so an exported WATCH can never leak in
+SURFACE=auto
+_RIT_ENTRYPOINT="${CLAUDE_CODE_ENTRYPOINT:-}"   # read BEFORE the identity scrub below: surface detection needs it
 unset RIT_WINDOW_ID RIT_WINDOW_TTY   # only ever set by this script, once a window exists
 # 1.7.11: another Claude session's identity never reaches Terminal.app. A Terminal this script
 # cold-starts keeps the env of the osascript call and hands it to EVERY later window (2026-12-01:
@@ -45,6 +47,7 @@ then confirm it took effect. macOS only.
 Usage:
   run-in-terminal --command "<cmd>" [--verify "<shell test>"]
                   [--timeout SECONDS] [--label "what this does"] [--watch SECONDS]
+                  [--surface auto|terminal|herdr|desktop]
   run-in-terminal --help
 
 Arguments:
@@ -55,6 +58,13 @@ Arguments:
   --timeout   seconds to poll --verify (default 300)
   --label     short description shown in the window banner (any characters)
   --watch     without --verify: seconds to watch for an early exit (default 8; 0 = none)
+  --surface   where the command runs (default auto = where the caller runs):
+              terminal  a Terminal.app window (everything below: tty watch, EXITED_EARLY)
+              herdr     a tab in the caller's Herdr space, opened through lib/spawn/spawn.sh;
+                        only --verify polling applies (no window to watch for an early exit)
+              desktop   refused (exit 2): a Claude Desktop session cannot host a password prompt
+              auto      herdr inside a verified Herdr terminal; otherwise (Terminal, Claude
+                        Desktop — announced — or no tty) a Terminal window
 
 Monitoring (default): prints WINDOW_ID=<id>; while waiting, checks whether the window's command
 is still running and stops with EXITED_EARLY + the window's last lines (tokens masked), exit 1,
@@ -71,7 +81,7 @@ EOF
 while [ $# -gt 0 ]; do
 	case "$1" in
 		-h|--help) usage; exit 0 ;;
-		--command|--verify|--timeout|--label|--watch)
+		--command|--verify|--timeout|--label|--watch|--surface)
 			# a value flag with no value used to hang here: `shift 2` fails when only one
 			# argument is left, nothing is consumed, and the loop never ends
 			if [ $# -lt 2 ]; then echo "error: $1 needs a value" >&2; exit 2; fi
@@ -81,6 +91,7 @@ while [ $# -gt 0 ]; do
 				--timeout) TIMEOUT="$2" ;;
 				--label)   LABEL="$2" ;;
 				--watch)   WATCH="$2" ;;
+					--surface) SURFACE="$2" ;;
 			esac
 			shift 2 ;;
 		*) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -98,6 +109,11 @@ fi
 [ -z "$WATCH" ] && WATCH=8
 case "$WATCH" in *[!0-9]*|'') echo "error: --watch needs a whole number of seconds, got '$WATCH'" >&2; exit 2 ;; esac
 case "$TIMEOUT" in *[!0-9]*|'') echo "error: --timeout needs a whole number of seconds, got '$TIMEOUT'" >&2; exit 2 ;; esac
+case "$SURFACE" in
+	auto|terminal|herdr) ;;
+	desktop) echo "run-in-terminal: --surface desktop is refused: a Claude Desktop session cannot host a password prompt or TTY; use terminal or herdr" >&2; exit 2 ;;
+	*) echo "run-in-terminal: --surface '$SURFACE': expected auto, terminal, herdr or desktop" >&2; exit 2 ;;
+esac
 
 # If the desired state already holds, do not interrupt the user at all.
 if [ -n "$VERIFY" ] && ( eval "$VERIFY" ) >/dev/null 2>&1; then
@@ -105,9 +121,10 @@ if [ -n "$VERIFY" ] && ( eval "$VERIFY" ) >/dev/null 2>&1; then
 	exit 0
 fi
 
-# Build the AppleScript in Python so quotes and backslashes in the command cannot
-# break out of the string literal.
-SCRIPT=$(COMMAND="$COMMAND" LABEL="$LABEL" python3 <<'PY'
+# Build the window text in Python so quotes and backslashes in the command cannot break out of
+# the string literal. ONE source for both surfaces: RIT_EMIT=full prints the shell line a window
+# runs (identity scrub + banner + command); otherwise the Terminal AppleScript that enters it.
+build_window() { COMMAND="$COMMAND" LABEL="$LABEL" python3 <<'PY'
 import os
 import re
 import shlex
@@ -131,6 +148,11 @@ if not ids:
 full = f"unset {' '.join(ids)}; clear; echo {shlex.quote(f'=== {banner} ===')}; echo; {command}"
 
 
+if os.environ.get("RIT_EMIT") == "full":
+    print(full)
+    raise SystemExit(0)
+
+
 def applescript_quote(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
@@ -144,8 +166,47 @@ print(
     "end tell"
 )
 PY
-)
+}
 
+# Where does the caller run? Only a verified Herdr terminal changes the answer; Claude Desktop
+# cannot host a password prompt, so it gets a Terminal window — announced, never silent.
+SPAWN="$(dirname "$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")")/../lib/spawn/spawn.sh"
+SURF="$SURFACE"
+if [ "$SURF" = auto ]; then
+	if SURF=$(CLAUDE_CODE_ENTRYPOINT="$_RIT_ENTRYPOINT" "$SPAWN" detect 2>/dev/null); then
+		case "$SURF" in
+			herdr) ;;
+			desktop) echo "NOTICE: called from Claude Desktop, which cannot host a password prompt — opening a Terminal window"; SURF=terminal ;;
+			*) SURF=terminal ;;
+		esac
+	else
+		echo "NOTICE: surface detection unavailable (spawn kit missing or failing) — opening a Terminal window"
+		SURF=terminal
+	fi
+fi
+
+if [ "$SURF" = herdr ]; then
+	FULL=$(RIT_EMIT=full build_window) || { echo "error: could not build the window command" >&2; exit 1; }
+	RES=$("$SPAWN" open --surface herdr --cwd "$PWD" --title "${LABEL:-run-in-terminal}" -- /bin/sh -c "$FULL"); SRC=$?
+	printf '%s\n' "$RES"
+	case "$RES" in SPAWNED*|*"
+SPAWNED"*) [ "$SRC" -eq 0 ] || exit 1 ;; *) exit 1 ;; esac
+	if [ -z "$VERIFY" ]; then
+		echo "OPENED: Herdr tab started; no --verify given, cannot confirm completion"
+		exit 0
+	fi
+	echo "waiting up to ${TIMEOUT}s for the change to take effect…"
+	elapsed=0
+	while [ "$elapsed" -lt "$TIMEOUT" ]; do
+		if ( eval "$VERIFY" ) >/dev/null 2>&1; then echo "VERIFIED after ${elapsed}s"; exit 0; fi
+		sleep 2
+		elapsed=$((elapsed + 2))
+	done
+	echo "NOT_VERIFIED: still not in the expected state after ${TIMEOUT}s" >&2
+	exit 1
+fi
+
+SCRIPT=$(build_window) || { echo "error: could not build the window script" >&2; exit 1; }
 echo "opening Terminal window with the command pre-entered…"
 WINDOW_ID=$(osascript -e "$SCRIPT" 2>/dev/null) || {
 	echo "error: could not drive Terminal.app (Automation permission?)" >&2

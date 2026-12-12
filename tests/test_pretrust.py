@@ -270,3 +270,35 @@ def test_parallel_writers_both_hold(sb):
     assert proj[os.path.realpath(b)]["hasTrustDialogAccepted"] is True
     tmps = list(sb.cfg.parent.glob(sb.cfg.name + ".tmp.pre-trust-*"))
     assert tmps == [], f"mkstemp temp files must not survive: {tmps}"
+
+
+# --- K4: bin/claude_pre_trust.py is a thin wrapper over this kit (same CLI, same API) ---------
+
+WRAPPER = ROOT / "bin" / "claude_pre_trust.py"
+SYS_PY = "/usr/bin/python3"   # what a launchd-style PATH resolves; 3.9 on this Mac
+
+
+def run_wrapper(py, *args, home):
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+    return subprocess.run([py, "-I", str(WRAPPER), *args], capture_output=True, text=True, env=env, timeout=60)
+
+
+@pytest.mark.skipif(not os.path.exists(SYS_PY), reason="no /usr/bin/python3")
+def test_wrapper_cli_runs_under_the_system_python_and_writes_the_one_key(sb):
+    plant(sb.cfg, {"projects": {}})
+    r = run_wrapper(SYS_PY, str(sb.target), "--config", str(sb.cfg), "--json", home=sb.home)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["verified"] is True and out["wrote"] is True
+    assert load(sb.cfg)["projects"][os.path.realpath(sb.target)] == {"hasTrustDialogAccepted": True}
+
+
+def test_wrapper_is_the_kit_not_a_copy(sb):
+    spec = importlib.util.spec_from_file_location("wrapper_under_test", WRAPPER)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for name in ("pre_trust", "PreTrustResult", "resolve_keys", "main"):
+        assert hasattr(mod, name), name
+    assert mod.pre_trust.__code__.co_filename == str(HELPER.resolve())
+    assert len(WRAPPER.read_text().splitlines()) < 60, "the wrapper must stay thin"
