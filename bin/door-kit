@@ -17,8 +17,7 @@
 #                            RTC_ROOT, also compare against RTC_ROOT/lib/NAME/: exit 3 naming
 #                            each file that matches the manifest but differs from the source
 #                            (or that only the source has), exit 4 when RTC_ROOT/lib/NAME/ is
-#                            missing or unreadable (path named). Without --kit, the manifest's
-#                            own "kit" key decides (absent = door, so old manifests still check).
+#                            missing or unreadable (path named). --kit defaults to door.
 #
 # Exits: 0 ok · 1 check found drift · 2 usage / bad arguments / no manifest / no checksum
 # tool · 3 stale vs --against · 4 --against source unavailable. Release gates fail on 1-4.
@@ -40,8 +39,7 @@ check exits 0 while every file listed in <repo>/lib/NAME/door-kit.json still mat
 sha256, exits 1 naming each drifted or missing file, exits 2 when there is no door-kit.json.
 With --against RTC_ROOT it also compares against RTC_ROOT/lib/NAME/: exit 3 names each file
 that matches the manifest but differs from the source (or that only the source has), exit 4
-when RTC_ROOT/lib/NAME/ is missing or unreadable. Without --kit the manifest "kit" key
-decides (absent = door).
+when RTC_ROOT/lib/NAME/ is missing or unreadable. --kit defaults to door.
 
 exits: 0 ok, 1 drift, 2 usage/no manifest, 3 stale vs --against, 4 --against unavailable.'
 }
@@ -157,16 +155,7 @@ if [ "$_dk_cmd" = vendor ]; then
   exit 0
 fi
 
-# check — without --kit the manifest's own "kit" key decides (absent = door, old manifests)
-if [ -z "$_dk_kit_flag" ] && [ -f "$_dk_repo/lib/door/door-kit.json" ]; then
-  _dk_mk=$(sed -n 's/.*"kit" *: *"\([^"]*\)".*/\1/p' "$_dk_repo/lib/door/door-kit.json" | head -n 1)
-  if [ -n "$_dk_mk" ]; then
-    case $_dk_mk in
-      */*|.*|"") ;;
-      *) _dk_kit=$_dk_mk ;;
-    esac
-  fi
-fi
+# check
 _dk_dst="$_dk_repo/lib/$_dk_kit"
 _dk_manifest="$_dk_dst/door-kit.json"
 if [ ! -f "$_dk_manifest" ]; then

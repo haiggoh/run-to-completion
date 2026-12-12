@@ -302,12 +302,20 @@ is "  the manifest was written" "yes" "$([ -f "$RS/lib/spawn/door-kit.json" ] &&
 is "  manifest names the kit" "spawn" "$(sed -n 's/.*"kit": *"\([^"]*\)".*/\1/p' "$RS/lib/spawn/door-kit.json")"
 is "  manifest stamps the source root's rtc version" "9.9.9" "$(sed -n 's/.*"kit_version": *"\([^"]*\)".*/\1/p' "$RS/lib/spawn/door-kit.json")"
 "$RT/bin/door-kit" check --kit spawn "$RS" >"$TMP/cs.out" 2>&1; is "check --kit spawn on a fresh copy exits 0" "0" "$?"
+mkdir -p "$TMP/repo-golden"
+"$RT/bin/door-kit" vendor --kit spawn "$TMP/repo-golden" >"$TMP/vg.out" 2>&1
+is "vendor stdout is the documented one-liner (golden)" "vendored the spawn kit into $TMP/repo-golden/lib/spawn (source: run-to-completion 9.9.9)" "$(cat "$TMP/vg.out")"
 "$RT/bin/door-kit" check --kit spawn --against "$RT" "$RS" >"$TMP/cs.out" 2>&1
 is "  --against the unchanged source also exits 0" "0" "$?"
 printf 'x' >> "$RS/lib/spawn/a.sh"
 "$RT/bin/door-kit" check --kit spawn "$RS" >"$TMP/cs.out" 2>&1; rc=$?
 is "  an edited vendored file: exit 1" "1" "$rc"
 has "  an edited vendored file: named" "$(cat "$TMP/cs.out")" "a.sh"
+mv "$RS/lib/spawn/a.sh" "$TMP/a.sh.hidden"
+"$RT/bin/door-kit" check --kit spawn "$RS" >"$TMP/cs.out" 2>&1; rc=$?
+is "  a MISSING vendored file: exit 1" "1" "$rc"
+has "  a missing vendored file: named" "$(cat "$TMP/cs.out")" "a.sh"
+mv "$TMP/a.sh.hidden" "$RS/lib/spawn/a.sh"
 cp "$RT/lib/spawn/a.sh" "$RS/lib/spawn/a.sh"   # restore: the manifest matches again
 printf 'echo extra\n' > "$RT/lib/spawn/b.sh"    # the source gains a file the copy lacks
 "$RT/bin/door-kit" check --kit spawn --against "$RT" "$RS" >"$TMP/cs.out" 2>&1; rc=$?

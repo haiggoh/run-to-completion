@@ -50,7 +50,7 @@ if [ "${1:-}" = get ]; then
   fi
   printf '{"state":"gone"}\n'; exit 1
 fi
-if [ "${1:-}" = run ]; then echo "tb-new-1"; exit 0; fi
+if [ "${1:-}" = run ]; then [ "${FAKE_HC_RUN_EMPTY:-0}" = 1 ] || echo "tb-new-1"; exit 0; fi
 exit 1
 EOF
 chmod +x "$FB/launchctl" "$FB/hc"
@@ -291,6 +291,53 @@ print("yes" if all(d.get(k) == v for k, v in want.items()) else "no: " + repr(d)
 PY
 )
 is "labels.json carries the three exact strings" "yes" "$lbl"
+
+echo "== NON-sink verification: what SPAWNED / FELL_BACK / FAILED mean (M1 QC rows 5-10) =="
+# stubs first on PATH: a real osascript / open must never run. FAKE_WID is the window id osascript prints.
+cat > "$FB/osascript" <<'EOF'
+#!/bin/sh
+printf '%s\n' "${FAKE_WID-42}"
+EOF
+cat > "$FB/open" <<'EOF'
+#!/bin/sh
+[ -n "${FAKE_OPEN_LOG:-}" ] && printf '%s\n' "$*" >> "$FAKE_OPEN_LOG"
+exit "${FAKE_OPEN_RC:-0}"
+EOF
+chmod +x "$FB/osascript" "$FB/open"
+is "planted: the stub open shadows the real one" "$FB/open" "$(PATH="$BASEPATH" command -v open)"
+is "planted: the stub osascript shadows the real one" "$FB/osascript" "$(PATH="$BASEPATH" command -v osascript)"
+run_env n1 "SPAWN_SINK= FAKE_WID=42" -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "terminal: osascript printed an id -> SPAWNED terminal 42" "SPAWNED terminal 42" "$(lastline n1)"
+run_env n2 "SPAWN_SINK= FAKE_WID=" -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "terminal: osascript printed NO id -> FAILED terminal osascript-failed" "FAILED terminal osascript-failed" "$(lastline n2)"
+is "  exit 1" "1" "$(rc n2)"
+run_env n3 "SPAWN_SINK= HC_TERMINAL_ID=tab1" -- open --surface herdr --cwd "$W" --title t -- echo hi
+is "herdr: hc run printed a tab id -> SPAWNED herdr tb-new-1" "SPAWNED herdr tb-new-1" "$(lastline n3)"
+run_env n4 "SPAWN_SINK= HC_TERMINAL_ID=tab1 FAKE_HC_RUN_EMPTY=1 FAKE_WID=42" -- open --surface herdr --cwd "$W" --title t -- echo hi
+is "herdr: hc run exit 0 but NO tab id -> FELL_BACK herdr terminal hc-run-failed first" "FELL_BACK herdr terminal hc-run-failed" "$(line1 n4)"
+is "  then SPAWNED terminal 42" "SPAWNED terminal 42" "$(lastline n4)"
+run_env n5 "SPAWN_SINK= FAKE_OPEN_RC=1 FAKE_OPEN_LOG=$TMP/n5.open" -- open --surface desktop --cwd "$W" --title t -- claude
+is "desktop: open exits 1 -> FAILED desktop open-failed" "FAILED desktop open-failed" "$(lastline n5)"
+is "  exit 1" "1" "$(rc n5)"
+run_env n6 "SPAWN_SINK= FAKE_OPEN_LOG=$TMP/n6.open" -- open --surface desktop --cwd "$W" --title t -- claude
+has "desktop: open exit 0 -> SPAWNED desktop draft" "$(lastline n6)" "SPAWNED desktop draft"
+has "  the stub open received the claude:// link" "$(cat "$TMP/n6.open" 2>/dev/null)" "claude://code/new?"
+run_env n7 "SPAWN_NOTIFY= HC_TERMINAL_ID=stale9" -- open --surface herdr --cwd "$W" --title t -- echo hi
+has "SPAWN_NOTIFY at its default: the stale-id notice reaches stderr" "$(cat "$TMP/n7.err")" "spawn notice:"
+run_env n8 "SPAWN_NOTIFY=0 HC_TERMINAL_ID=stale9" -- open --surface herdr --cwd "$W" --title t -- echo hi
+lacks "SPAWN_NOTIFY=0: stderr carries no notice" "$(cat "$TMP/n8.err")" "spawn notice:"
+run_env n9 "" -- open --surface herdr --cwd "$W" --title t -- echo hi
+is "herdr requested with HC_TERMINAL_ID unset: first line names no-terminal-id" "FELL_BACK herdr terminal no-terminal-id" "$(line1 n9)"
+run_env n10 "CLAUDE_CODE_ENTRYPOINT=claude-desktop-3p HC_TERMINAL_ID=tab1" -- detect
+is "detect order: desktop wins even with a live HC_TERMINAL_ID" "desktop" "$(cat "$TMP/n10.out")"
+# pretrust exit 4 (unparseable config) reaches the caller as write-failed, in both modes
+printf '{not json' > "$CFG/.claude.json"
+run_env n11 "" -- open --unattended --surface terminal --cwd "$W" --title t -- echo hi
+is "unattended + unparseable config (pretrust exit 4): FAILED pretrust write-failed" "FAILED pretrust write-failed" "$(lastline n11)"
+run_env n12 "" -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "attended + unparseable config: FELL_BACK pretrust none write-failed first" "FELL_BACK pretrust none write-failed" "$(line1 n12)"
+is "  then SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline n12)"
+printf '{"projects":{}}' > "$CFG/.claude.json"
 
 printf '\npassed %d, failed %d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

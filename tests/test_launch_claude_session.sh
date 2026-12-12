@@ -223,11 +223,12 @@ SF="$TMP/sfbin"; mkdir -p "$SF"
 printf '#!/bin/sh\n[ "${1:-}" = managername ] && printf "%%s\\n" "${FAKE_MANAGER:-Aqua}"\nexit 0\n' > "$SF/launchctl"
 printf '#!/bin/sh\nif [ "${1:-}" = get ]; then [ "${2:-}" = tab1 ] && { printf "{\\"state\\":\\"live\\",\\"labels\\":{\\"herdr.space\\":\\"sp1\\"}}\\n"; exit 0; }; exit 1; fi\n[ "${1:-}" = run ] && { echo tb-1; exit 0; }\nexit 1\n' > "$SF/hc"
 printf '#!/bin/sh\necho called >> "%s/drv.called"\nexit 0\n' "$TMP" > "$SF/drv"
-chmod +x "$SF/launchctl" "$SF/hc" "$SF/drv"
+printf '#!/bin/sh\necho 42\n' > "$SF/osascript"   # fence: a regression to the Terminal path can never drive the real app
+chmod +x "$SF/launchctl" "$SF/hc" "$SF/drv" "$SF/osascript"
 sfl() {  # sfl <case> <extra-env as VAR=val ...> -- <launcher args>
 	local c=$1; shift; local ev=(); while [ "$1" != -- ]; do ev+=("$1"); shift; done; shift
 	: > "$TMP/$c.sink"
-	( export SPAWN_SINK="$TMP/$c.sink" SPAWN_HC_BIN="$SF/hc" SPAWN_NOTIFY=0 PATH="$SF:$PATH"; unset HC_TERMINAL_ID CLAUDE_CODE_ENTRYPOINT
+	( export SPAWN_SINK="$TMP/$c.sink" SPAWN_HC_BIN="$SF/hc" SPAWN_NOTIFY=0 PATH="$SF:$PATH"; unset HC_TERMINAL_ID CLAUDE_CODE_ENTRYPOINT LCS_TEST_DRIVER   # a case that wants the driver sets it itself
 	  # shellcheck disable=SC2163  # each $kv is a whole VAR=val assignment string, exported as such
 	  for kv in ${ev[@]+"${ev[@]}"}; do export "$kv"; done
 	  lcs "$c" wrap false yes "$@" )
@@ -250,6 +251,12 @@ check $r "the Desktop draft link carries the prompt and the folder"
 rm -f "$TMP/drv.called"
 sfl sf3 HC_TERMINAL_ID=tab1 LCS_TEST_DRIVER="$SF/drv" -- --surface auto --prompt hi --no-pre-trust --start-timeout 1
 r=0; [ -e "$TMP/drv.called" ] && [ "$(sinklines sf3)" = 0 ] || r=1; check $r "--surface auto with LCS_TEST_DRIVER set keeps the Terminal path (seam preserved)"
+sfl sf6 HC_TERMINAL_ID=tab1 -- --surface auto --prompt hi --no-pre-trust --start-timeout 2
+r=0; [ "$(rc sf6)" = 0 ] && grep -q '^SPAWNED herdr sink' "$TMP/sf6.out" && grep -q '"surface": *"herdr"' "$TMP/sf6.sink" || r=1
+check $r "--surface auto from a verified Herdr terminal opens a Herdr tab (kit detection reached)"
+sfl sf7 CLAUDE_CODE_ENTRYPOINT=claude-desktop-3p -- --surface auto --prompt hi --no-pre-trust --start-timeout 2
+r=0; [ "$(rc sf7)" = 0 ] && grep -q '^SPAWNED desktop draft' "$TMP/sf7.out" && grep -q 'claude://code/new' "$TMP/sf7.sink" || r=1
+check $r "--surface auto from a Claude Desktop session opens a Desktop draft"
 sfl sf4 HC_TERMINAL_ID=tab1 -- --surface herdr --dry-run
 r=0; [ "$(rc sf4)" = 0 ] && grep -q '^surface=herdr' "$TMP/sf4.out" && [ "$(sinklines sf4)" = 0 ] || r=1; check $r "--dry-run names the surface and opens nothing"
 sfl sf5 HC_TERMINAL_ID=tab1 FAKE_MANAGER=Background -- --surface herdr --prompt hi --no-pre-trust
