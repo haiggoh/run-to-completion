@@ -67,6 +67,22 @@ mkrepo "$TMP/g-single" 'printf "ALL PASS\n"' 1 0
 rc=$(gate "$TMP/g-single")
 is "1 result line for 1 suite file passes" "pass" "$(verdict "$rc" "$rc")"
 
+# 2026-12-12 (watch-your-step 0.17.1, joyia-keyswitch 0.4.2): ONE pytest run over many
+# tests/test_*.py files prints ONE summary — it accounts for every .py file, not one suite.
+mkrepo "$TMP/g-pytest" 'printf "....\n549 passed in 79.21s (0:01:19)\n"' 3 0
+rc=$(gate "$TMP/g-pytest")
+is "one pytest summary for 3 .py suite files passes" "pass" "$(verdict "$rc" "$rc")"
+
+mkrepo "$TMP/g-mixed" 'printf "versions agree\n12 passed, 1 skipped in 2.01s\n"' 3 0
+: > "$TMP/g-mixed/tests/test_version.sh"
+( cd "$TMP/g-mixed" && git add -A && git -c user.email=t@t -c user.name=t commit -qm sh )
+rc=$(gate "$TMP/g-mixed")
+is "pytest summary + a .sh suite with no result line passes (wys shape)" "pass" "$(verdict "$rc" "$rc")"
+
+mkrepo "$TMP/g-pyfail" 'printf "1 failed, 548 passed in 80.00s\n"; exit 1' 3 0
+rc=$(gate "$TMP/g-pyfail")
+is "a failing pytest summary still fails" "fail" "$(verdict "$rc" "$rc")"
+
 echo "== obs 0190: stale derived artefact fails the FAST version door =="
 mkrepo "$TMP/d-stale" '' 1 1
 rc=$(vgate "$TMP/d-stale")

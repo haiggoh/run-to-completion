@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.15.1] — 2026-12-12 — the 0241 suite-count gate stops refusing a single green pytest run
+
+### Fixed
+
+- obs 0241 fan-out guard: one pytest summary line (`N passed … in 1.23s`) now accounts for every `tests/test_*.py` file it collected, instead of counting as one suite. 1.15.0 refused every repo whose `test_cmd` is one pytest run over more than one test file — watch-your-step 0.17.1 on 549 passed, joyia-keyswitch 0.4.2 (which dropped its `test_cmd` to get through). The original incident shape (one `ALL PASS` for many shell suites) still fails. Tests: `g-pytest`, `g-mixed` (a `.sh` suite with no result line + a pytest summary), `g-pyfail` in `tests/test_gate_suite_count_and_derived_0241_0190.sh`; both new pass-cases were RED before the fix.
+
 ## [1.15.0] — 2026-12-12 — obs 0190/0208/0241 + prune-line quoting: fast derived-artefact door, CHANGELOG shape check, executed-suite count in the gate, quoted prune paths
 
 ### Changed
