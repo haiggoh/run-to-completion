@@ -288,4 +288,61 @@ echo "== door-kit refuses bad arguments with exit 2 =="
 "$DK" bogus >/dev/null 2>&1; is "unknown subcommand exits 2" "2" "$?"
 "$DK" >/dev/null 2>&1; is "no subcommand exits 2" "2" "$?"
 
+echo "== door-kit named kits: vendor --kit spawn from a temp RTC root =="
+# door-kit takes its source root from its own path, so the worktree's bin/door-kit is copied
+# into the temp root and run from there (the same mechanism the cases above rely on).
+RT="$TMP/rtc"; mkdir -p "$RT/bin" "$RT/lib/spawn" "$RT/.claude-plugin"
+printf 'echo spawn-a v1\n' > "$RT/lib/spawn/a.sh"
+printf '{"name":"run-to-completion","version":"9.9.9"}\n' > "$RT/.claude-plugin/plugin.json"
+cp "$DK" "$RT/bin/door-kit"
+RS="$TMP/repo-spawn"; mkdir -p "$RS"
+"$RT/bin/door-kit" vendor --kit spawn "$RS" >"$TMP/vs.out" 2>"$TMP/vs.err"; is "vendor --kit spawn exits 0" "0" "$?"
+is "  the spawn file was copied" "yes" "$([ -f "$RS/lib/spawn/a.sh" ] && echo yes)"
+is "  the manifest was written" "yes" "$([ -f "$RS/lib/spawn/door-kit.json" ] && echo yes)"
+is "  manifest names the kit" "spawn" "$(sed -n 's/.*"kit": *"\([^"]*\)".*/\1/p' "$RS/lib/spawn/door-kit.json")"
+is "  manifest stamps the source root's rtc version" "9.9.9" "$(sed -n 's/.*"kit_version": *"\([^"]*\)".*/\1/p' "$RS/lib/spawn/door-kit.json")"
+"$RT/bin/door-kit" check --kit spawn "$RS" >"$TMP/cs.out" 2>&1; is "check --kit spawn on a fresh copy exits 0" "0" "$?"
+"$RT/bin/door-kit" check --kit spawn --against "$RT" "$RS" >"$TMP/cs.out" 2>&1
+is "  --against the unchanged source also exits 0" "0" "$?"
+printf 'x' >> "$RS/lib/spawn/a.sh"
+"$RT/bin/door-kit" check --kit spawn "$RS" >"$TMP/cs.out" 2>&1; rc=$?
+is "  an edited vendored file: exit 1" "1" "$rc"
+has "  an edited vendored file: named" "$(cat "$TMP/cs.out")" "a.sh"
+cp "$RT/lib/spawn/a.sh" "$RS/lib/spawn/a.sh"   # restore: the manifest matches again
+printf 'echo extra\n' > "$RT/lib/spawn/b.sh"    # the source gains a file the copy lacks
+"$RT/bin/door-kit" check --kit spawn --against "$RT" "$RS" >"$TMP/cs.out" 2>&1; rc=$?
+is "  a source-only file: exit 3 (stale)" "3" "$rc"
+has "  a source-only file: named" "$(cat "$TMP/cs.out")" "b.sh"
+rm "$RT/lib/spawn/b.sh"
+printf 'echo spawn-a v2\n' > "$RT/lib/spawn/a.sh"   # the source file changes
+"$RT/bin/door-kit" check --kit spawn --against "$RT" "$RS" >"$TMP/cs.out" 2>&1; rc=$?
+is "  a changed source file: exit 3 (stale)" "3" "$rc"
+has "  a changed source file: named" "$(cat "$TMP/cs.out")" "a.sh"
+"$RT/bin/door-kit" check --kit spawn --against "$TMP/no-such-rtc" "$RS" >"$TMP/cs.out" 2>&1; rc=$?
+is "  --against a missing root: exit 4" "4" "$rc"
+has "  exit 4 names the path" "$(cat "$TMP/cs.out")" "$TMP/no-such-rtc"
+
+echo "== door-kit keeps the default door kit compatible =="
+RTCV=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/.claude-plugin/plugin.json" | head -n 1)
+RD="$TMP/repo-default"; mkdir -p "$RD"
+"$DK" vendor "$RD" >/dev/null 2>&1; is "vendor without --kit exits 0" "0" "$?"
+is "  default manifest names kit door" "door" "$(sed -n 's/.*"kit": *"\([^"]*\)".*/\1/p' "$RD/lib/door/door-kit.json")"
+is "  default manifest stamps this checkout's version" "$RTCV" "$(sed -n 's/.*"kit_version": *"\([^"]*\)".*/\1/p' "$RD/lib/door/door-kit.json")"
+"$DK" check "$RD" >/dev/null 2>&1; is "check without --kit accepts the new manifest" "0" "$?"
+RO="$TMP/repo-oldfmt"; mkdir -p "$RO/lib/door"
+cp "$KIT/door.sh" "$RO/lib/door/door.sh"
+printf '{\n  "source": "run-to-completion",\n  "sha256": {\n    "door.sh": "%s"\n  }\n}\n' \
+  "$(shasum -a 256 "$RO/lib/door/door.sh" | awk '{print $1}')" > "$RO/lib/door/door-kit.json"
+"$DK" check "$RO" >/dev/null 2>&1; is "an old manifest without a kit key still checks 0" "0" "$?"
+
+echo "== door-kit flag handling: --help exits 0, unknown flags exit 2 before any work =="
+"$DK" --help >/dev/null 2>&1; is "--help exits 0" "0" "$?"
+RN="$TMP/repo-nowork"; mkdir -p "$RN"
+"$DK" vendor --bogus "$RN" >/dev/null 2>&1; is "unknown flag on vendor exits 2" "2" "$?"
+is "  unknown flag did no work (no lib/ created)" "no" "$([ -e "$RN/lib" ] && echo yes || echo no)"
+"$DK" check --bogus "$RD" >/dev/null 2>&1; is "unknown flag on check exits 2" "2" "$?"
+"$DK" vendor --kit >/dev/null 2>&1; is "--kit without a value exits 2" "2" "$?"
+"$DK" check --against >/dev/null 2>&1; is "--against without a value exits 2" "2" "$?"
+"$DK" vendor --against "$RT" "$RD" >/dev/null 2>&1; is "--against on vendor exits 2" "2" "$?"
+
 summary

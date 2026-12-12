@@ -71,5 +71,58 @@ is "rc 0" "0" "$(gate "$TMP/dk-absent" 0)"
 lacks "no door-kit phase line" "$(cat "$TMP/dk-absent/log/out")" "door-kit check"
 if [ ! -f "$TMP/dk-absent/log/door-kit.argv" ]; then ok "door-kit never invoked"; else bad "door-kit never invoked" "no argv file" "present"; fi
 
+echo "== spawn-kit gate step: check --kit spawn --against RTC_ROOT fails the gate on exit 3, 1 and 4 =="
+# A consumer that vendored the spawn kit runs its gate step as
+#   door-kit check --kit spawn --against "$RTC_ROOT" .
+# (rtc-ship arms the gate on lib/door/door-kit.json and calls bin/door-kit check .; the
+# consumer's vendored bin/door-kit below is the piece that adds --kit/--against.) The temp
+# RTC root holds lib/spawn plus a versioned plugin.json; the worktree's bin/door-kit is
+# copied there so it vendors FROM that root (the script takes its source root from its path).
+RTC="$TMP/rtc"; mkdir -p "$RTC/bin" "$RTC/lib/spawn" "$RTC/.claude-plugin"
+printf 'echo spawn-a v1\n' > "$RTC/lib/spawn/a.sh"
+printf '{"name":"run-to-completion","version":"1.15.0"}\n' > "$RTC/.claude-plugin/plugin.json"
+cp "$ROOT/bin/door-kit" "$RTC/bin/door-kit"
+mkrepo_spawn() {  # mkrepo_spawn <dir> — consumer vendoring the spawn kit; its bin/door-kit runs
+                  # the real check --kit spawn --against RTC (argv recorded in door-kit.argv)
+  local d=$1
+  mkrepo "$d" yes
+  "$RTC/bin/door-kit" vendor --kit spawn "$d" >/dev/null 2>&1
+  cat > "$d/bin/door-kit" <<STUB
+#!/usr/bin/env bash
+printf 'check --kit spawn --against %s .\n' "\${DOOR_KIT_AGAINST:-$RTC}" >> "\$GATES_LOG/door-kit.argv"
+exec "$RTC/bin/door-kit" check --kit spawn --against "\${DOOR_KIT_AGAINST:-$RTC}" .
+STUB
+  chmod +x "$d/bin/door-kit"
+  ( cd "$d" && git add -A && git -c user.email=t@t -c user.name=t commit -qm spawn-kit )
+}
+gate_against() {  # gate_against <dir> <against> — --test-only with DOOR_KIT_AGAINST wired through
+  local d=$1 ag=$2
+  ( cd "$d" && env HOME="$d/home" GATES_LOG="$d/log" DOOR_KIT_AGAINST="$ag" \
+      bash "$ROOT/bin/rtc-ship.sh" --test-only "$d" >"$d/log/out" 2>&1; echo $? )
+}
+
+mkrepo_spawn "$TMP/dk-s1"; printf 'x' >> "$TMP/dk-s1/lib/spawn/a.sh"
+( cd "$TMP/dk-s1" && git add -A && git -c user.email=t@t -c user.name=t commit -qm tamper )
+"$RTC/bin/door-kit" check --kit spawn --against "$RTC" "$TMP/dk-s1" >/dev/null 2>&1
+is "  (direct) tampered vendored file exits 1" "1" "$?"
+rc=$(gate_against "$TMP/dk-s1" "$RTC")
+if [ "$rc" != 0 ]; then ok "exit 1 fails the gate (rc $rc)"; else bad "exit 1 fails the gate" "!=0" "$rc"; fi
+has "  gate phase line" "$(cat "$TMP/dk-s1/log/out")" "door-kit check FAILED"
+is "  the gate ran the spawn check" "check --kit spawn --against $RTC ." "$(cat "$TMP/dk-s1/log/door-kit.argv")"
+
+mkrepo_spawn "$TMP/dk-s4"
+"$RTC/bin/door-kit" check --kit spawn --against "$TMP/no-such-rtc" "$TMP/dk-s4" >/dev/null 2>&1
+is "  (direct) missing --against root exits 4" "4" "$?"
+rc=$(gate_against "$TMP/dk-s4" "$TMP/no-such-rtc")
+if [ "$rc" != 0 ]; then ok "exit 4 fails the gate (rc $rc)"; else bad "exit 4 fails the gate" "!=0" "$rc"; fi
+has "  gate phase line" "$(cat "$TMP/dk-s4/log/out")" "door-kit check FAILED"
+
+mkrepo_spawn "$TMP/dk-s3"; printf 'echo spawn-a v2\n' > "$RTC/lib/spawn/a.sh"
+"$RTC/bin/door-kit" check --kit spawn --against "$RTC" "$TMP/dk-s3" >/dev/null 2>&1
+is "  (direct) changed source file exits 3" "3" "$?"
+rc=$(gate_against "$TMP/dk-s3" "$RTC")
+if [ "$rc" != 0 ]; then ok "exit 3 (stale) fails the gate (rc $rc)"; else bad "exit 3 fails the gate" "!=0" "$rc"; fi
+has "  gate phase line" "$(cat "$TMP/dk-s3/log/out")" "door-kit check FAILED"
+
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ] && [ "$pass" -gt 0 ]
