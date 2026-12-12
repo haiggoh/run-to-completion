@@ -15,6 +15,9 @@ FAKEBIN="$TMP/fakebin"; mkdir -p "$FAKEBIN"
 cp "$HERE/lib/fake_osascript.sh" "$FAKEBIN/osascript"; chmod +x "$FAKEBIN/osascript"
 printf '#!/bin/sh\necho "${FAKE_UNAME:-Darwin}"\n' > "$FAKEBIN/uname"; chmod +x "$FAKEBIN/uname"
 export PATH="$FAKEBIN:$PATH"
+# hermetic: --surface auto reads the CALLER's surface, so a suite run from a Herdr tab or a Claude
+# Desktop session must not leak it into the cases that expect the Terminal path
+unset HC_TERMINAL_ID CLAUDE_CODE_ENTRYPOINT
 
 # run <case> <args...>: fresh fake state per case; stdout -> $TMP/<case>.out, stderr -> .err, rc -> .rc
 run() {
