@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+# tests/test_spawn_kit.sh — framework-free tests for lib/spawn/spawn.sh + lib/spawn/labels.json
+# (plan Task K2, contract lib/spawn/CONTRACT.md §1/§3). POSIX-clean body so the suite also runs
+# under /bin/sh and /bin/bash (3.2):
+#   bash tests/test_spawn_kit.sh && /bin/sh tests/test_spawn_kit.sh && /bin/bash tests/test_spawn_kit.sh
+# and SPAWN_SHELL=<sh> runs the spawn.sh UNDER that shell instead of its #!/bin/sh shebang.
+#
+# Nothing real is ever opened: every case passes SPAWN_SINK=<file> (the test fence — spawn.sh
+# acts on nothing and appends one JSON line), stub `launchctl` (managername) and `hc` sit first
+# on PATH, and pre-trust runs against a temp CLAUDE_CONFIG_DIR — never the real ~/.claude.json.
+# The no-python3 cases use PATH=<stubs>:/bin (no python3, no /usr/bin) to prove the documented
+# sh fallbacks actually run.
+#
+# Usage: bash tests/test_spawn_kit.sh [--help]
+set -u
+case "${1:-}" in
+  -h|--help) sed -n '2,15{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
+  "") ;;
+  *) echo "test_spawn_kit.sh: unknown argument $1" >&2; exit 2 ;;
+esac
+export LC_ALL=C
+HERE="$(cd -P "$(dirname "$0")" && pwd)"
+ROOT="$(cd -P "$HERE/.." && pwd)"
+SPAWN="$ROOT/lib/spawn/spawn.sh"
+LABELS="$ROOT/lib/spawn/labels.json"
+
+pass=0; fail=0
+ok()  { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
+bad() { fail=$((fail+1)); printf '  FAIL %s\n     expected: %s\n     actual:   %s\n' "$1" "$2" "$3"; }
+is()  { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "$2" "$3"; fi; }
+has() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "contains: $3" "$2" ;; esac; }
+lacks() { case "$2" in *"$3"*) bad "$1" "must NOT contain: $3" "$2" ;; *) ok "$1" ;; esac; }
+
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+
+FB="$TMP/fakebin"; mkdir -p "$FB"
+# launchctl stub: `managername` prints $FAKE_MANAGER (default Aqua, i.e. a GUI session)
+cat > "$FB/launchctl" <<'EOF'
+#!/bin/sh
+[ "${1:-}" = managername ] && printf '%s\n' "${FAKE_MANAGER:-Aqua}"
+exit 0
+EOF
+# hc stub: `get <id> --json` answers live JSON only for $FAKE_HC_ID (default tab1), and
+# `run ...` prints a tab id — the exact shapes fa_capture.herdr_space() relies on.
+cat > "$FB/hc" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = get ]; then
+  if [ "${2:-}" = "${FAKE_HC_ID:-tab1}" ]; then
+    printf '{"state":"live","labels":{"herdr.space":"sp1"},"pid":1}\n'; exit 0
+  fi
+  printf '{"state":"gone"}\n'; exit 1
+fi
+if [ "${1:-}" = run ]; then echo "tb-new-1"; exit 0; fi
+exit 1
+EOF
+chmod +x "$FB/launchctl" "$FB/hc"
+
+CFG="$TMP/cfg"; mkdir -p "$CFG"     # the temp config pretrust writes into
+BASEPATH="$FB:/usr/bin:/bin"        # python3 present (the exact path)
+NOPY="$TMP/nopy"; mkdir -p "$NOPY"  # python3 ABSENT: only the stubs, /bin has no python3
+cp "$FB/launchctl" "$FB/hc" "$NOPY/"
+# the planted positive for the no-python rig itself: PATH=$NOPY:/bin must really lack python3
+( PATH="$NOPY:/bin" command -v python3 >/dev/null 2>&1 ) && { echo "FATAL: /bin/python3 exists — the no-python3 rig is void"; exit 1; }
+
+W="$TMP/w"; mkdir -p "$W"           # the default spawn cwd (non-tty: stdout/stdin are redirected)
+
+# run_env <case> "VAR=val ..." -- <spawn args...> — env -i + fixed prefix + $2 extras
+run_env() {
+  _c=$1; _e=$2; shift 2; [ "${1:-}" = -- ] && shift
+  SPAWN_SINK="$TMP/$_c.sink"; : > "$SPAWN_SINK"
+  # shellcheck disable=SC2086  # $_e is the case's VAR=val list, deliberately word-split
+  if [ -n "${SPAWN_SHELL:-}" ]; then
+    env -i LC_ALL=C PATH="$BASEPATH" HOME="$TMP/home" SPAWN_SINK="$SPAWN_SINK" \
+      CLAUDE_CONFIG_DIR="$CFG" SPAWN_NOTIFY=0 $_e "$SPAWN_SHELL" "$SPAWN" "$@" \
+      </dev/null >"$TMP/$_c.out" 2>"$TMP/$_c.err"
+  else
+    env -i LC_ALL=C PATH="$BASEPATH" HOME="$TMP/home" SPAWN_SINK="$SPAWN_SINK" \
+      CLAUDE_CONFIG_DIR="$CFG" SPAWN_NOTIFY=0 $_e "$SPAWN" "$@" \
+      </dev/null >"$TMP/$_c.out" 2>"$TMP/$_c.err"
+  fi
+  echo $? > "$TMP/$_c.rc"
+}
+# run_nopy <case> -- args... — the python3-less PATH (documented sh fallbacks)
+run_nopy() {
+  _c=$1; shift; [ "${1:-}" = -- ] && shift
+  SPAWN_SINK="$TMP/$_c.sink"; : > "$SPAWN_SINK"
+  env -i LC_ALL=C PATH="$NOPY:/bin" HOME="$TMP/home" SPAWN_SINK="$SPAWN_SINK" \
+    CLAUDE_CONFIG_DIR="$CFG" SPAWN_NOTIFY=0 "$SPAWN" "$@" \
+    </dev/null >"$TMP/$_c.out" 2>"$TMP/$_c.err"
+  echo $? > "$TMP/$_c.rc"
+}
+rc()   { cat "$TMP/$1.rc"; }
+line1() { awk 'NR==1{print; exit}' "$TMP/$1.out"; }
+lastline() { awk 'END{print}' "$TMP/$1.out"; }
+nlines() { awk 'END{print NR}' "$1"; }
+# sink_field <case> <key> — the LAST sink record's field (python parses the JSON line)
+sink_field() {
+  python3 - "$TMP/$1.sink" "$2" <<'PY'
+import json, sys
+recs = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+print(recs[-1].get(sys.argv[2], "") if recs else "")
+PY
+}
+
+echo "== detect matrix (stub hc on PATH) =="
+run_env d1 "CLAUDE_CODE_ENTRYPOINT=claude-desktop-3p" -- detect
+is "detect: entrypoint claude-desktop* -> desktop" "desktop" "$(cat "$TMP/d1.out")"
+is "  exit 0" "0" "$(rc d1)"
+run_env d2 "HC_TERMINAL_ID=tab1" -- detect
+is "detect: HC_TERMINAL_ID confirmed by hc get -> herdr" "herdr" "$(cat "$TMP/d2.out")"
+run_env d3 "HC_TERMINAL_ID=stale9 TERM_PROGRAM=Apple_Terminal" -- detect
+is "detect: stale HC_TERMINAL_ID is not herdr (falls through)" "terminal" "$(cat "$TMP/d3.out")"
+run_env d4 "" -- detect
+is "detect: no signals, no tty -> none" "none" "$(cat "$TMP/d4.out")"
+
+echo "== open --surface auto from each detected surface =="
+run_env o1 "CLAUDE_CODE_ENTRYPOINT=claude-desktop-3p" -- open --surface auto --cwd "$W" --title t1 -- echo hi
+is "desktop env: final line is the draft" "SPAWNED desktop draft sink" "$(lastline o1)"
+is "  exit 0" "0" "$(rc o1)"
+is "  sink has exactly 1 line" "1" "$(nlines "$TMP/o1.sink")"
+is "  sink surface=desktop" "desktop" "$(sink_field o1 surface)"
+has "  sink command is the claude:// draft URL" "$(sink_field o1 command)" "claude://code/new?folder="
+run_env o2 "HC_TERMINAL_ID=tab1" -- open --surface auto --cwd "$W" --title t1 -- claude -p
+is "herdr env: SPAWNED herdr sink" "SPAWNED herdr sink" "$(lastline o2)"
+is "  sink surface=herdr" "herdr" "$(sink_field o2 surface)"
+has "  sink command is the hc run argv line" "$(sink_field o2 command)" "run --bg --keep --no-parent"
+run_env o3 "TERM_PROGRAM=Apple_Terminal" -- open --surface auto --cwd "$W" --title t1 -- claude -p
+is "terminal env: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline o3)"
+is "  sink surface=terminal" "terminal" "$(sink_field o3 surface)"
+has "  sink command is the AppleScript handed to osascript" "$(sink_field o3 command)" 'do script "'
+run_env o4 "" -- open --surface auto --cwd "$W" --title t1 -- echo hi
+is "none env: auto behaves as terminal" "SPAWNED terminal sink" "$(lastline o4)"
+
+echo "== cwd with space/quote/unicode: realpath + command round-trip (RF 1) =="
+WEIRD="/tmp/a b'c/ü"; mkdir -p "$WEIRD"
+is "fixture: /tmp realpath is /private/tmp" "/private/tmp/a b'c/ü" "$(cd -P "$WEIRD" && pwd)"
+run_env w1 "" -- open --surface terminal --cwd "$WEIRD" --title w -- echo hi
+is "terminal sink cwd is the realpath" "/private/tmp/a b'c/ü" "$(sink_field w1 cwd)"
+rt1=$(python3 - "$TMP/w1.sink" <<'PY'
+import json, re, shlex, sys
+rec = json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])
+m = re.search(r'do script "((?:[^"\\]|\\.)*)"', rec["command"])
+inner = re.sub(r'\\(.)', r'\1', m.group(1))
+argv = shlex.split(inner)
+ok = (rec["cwd"] == "/private/tmp/a b'c/ü" and argv[0] == "cd"
+      and argv[1] == "/private/tmp/a b'c/ü" and argv[2] == "&&" and argv[-2:] == ["echo", "hi"])
+print("yes" if ok else "no: " + repr(argv))
+PY
+)
+is "terminal command round-trips the weird cwd through the AppleScript literal" "yes" "$rt1"
+run_env w2 "HC_TERMINAL_ID=tab1" -- open --surface herdr --cwd "$WEIRD" --title w -- echo hi
+rt2=$(python3 - "$TMP/w2.sink" <<'PY'
+import json, shlex, sys
+rec = json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])
+argv = shlex.split(rec["command"])
+inner = shlex.split(argv[-1])
+ok = (rec["cwd"] == "/private/tmp/a b'c/ü" and argv[argv.index("--cwd") + 1] == "/private/tmp/a b'c/ü"
+      and inner[0] == "cd" and inner[1] == "/private/tmp/a b'c/ü")
+print("yes" if ok else "no: " + repr(argv))
+PY
+)
+is "herdr command round-trips the weird cwd (--cwd and the zsh -lic script)" "yes" "$rt2"
+printf 'hello "quoted" prompt\n' > "$TMP/pf"
+run_env w3 "" -- open --surface desktop --cwd "$WEIRD" --title w --prompt-file "$TMP/pf" -- echo hi
+rt3=$(python3 - "$TMP/w3.sink" "$TMP/pf" <<'PY'
+import json, sys, urllib.parse
+rec = json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])
+u = rec["command"]
+params = urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
+prompt = open(sys.argv[2], encoding="utf-8").read()
+ok = (u.startswith("claude://code/new?") and params.get("folder") == ["/private/tmp/a b'c/ü"]
+      and params.get("q") == [prompt])
+print("yes" if ok else "no: " + repr((u, params)))
+PY
+)
+is "desktop command round-trips: URL-decoded folder= realpath, q = prompt bytes" "yes" "$rt3"
+
+echo "== stale herdr falls back to terminal (RF 2) =="
+run_env s1 "HC_TERMINAL_ID=stale9" -- open --surface herdr --cwd "$W" --title t -- echo hi
+is "line 1: FELL_BACK herdr terminal stale-terminal-id" "FELL_BACK herdr terminal stale-terminal-id" "$(line1 s1)"
+is "final line: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline s1)"
+is "  exit 0" "0" "$(rc s1)"
+is "  sink surface=terminal (the fallback)" "terminal" "$(sink_field s1 surface)"
+
+echo "== no GUI login session (RF 3) =="
+run_env g1 "FAKE_MANAGER=Background" -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "final line: FAILED no GUI session" "FAILED no GUI session" "$(lastline g1)"
+is "  exit 1" "1" "$(rc g1)"
+is "  sink has 0 lines (nothing opened, no second attempt)" "0" "$(nlines "$TMP/g1.sink")"
+
+echo "== desktop from a shell: draft URL, pick=, dropped= =="
+run_env d5 "" -- open --surface desktop --cwd "$W" --title t --model m1 --prompt-file "$TMP/pf" -- claude --verbose --permission-mode bypass
+is "final line carries pick= and dropped= (ARGV flags named)" "SPAWNED desktop draft sink pick=m1 dropped=--verbose,--permission-mode" "$(lastline d5)"
+is "  exit 0" "0" "$(rc d5)"
+has "  URL has q=" "$(sink_field d5 command)" "q="
+has "  URL has folder=" "$(sink_field d5 command)" "folder="
+is "  sink surface=desktop" "desktop" "$(sink_field d5 surface)"
+run_env d6 "" -- open --surface desktop --cwd "$W" --title t -- echo hi
+is "no --model, no ARGV flags: bare SPAWNED desktop draft sink" "SPAWNED desktop draft sink" "$(lastline d6)"
+head -c 300000 /dev/zero | tr '\0' x > "$TMP/bigpf"
+run_env d7 "" -- open --surface desktop --cwd "$W" --title t --prompt-file "$TMP/bigpf" -- echo hi
+is "oversized prompt: FAILED prompt too long for desktop link" "FAILED prompt too long for desktop link" "$(lastline d7)"
+is "  exit 1, sink 0 lines" "1:0" "$(rc d7):$(nlines "$TMP/d7.sink")"
+
+echo "== --desktop-action (caller is an agent turn inside Desktop) =="
+run_env a1 "CLAUDE_CODE_ENTRYPOINT=claude-desktop-3p" -- open --surface desktop --desktop-action start_session --cwd "$W" --title t --prompt-file "$TMP/pf" -- claude
+has "  DESKTOP_ACTION names the tool" "$(lastline a1)" 'DESKTOP_ACTION {"tool":"start_session"'
+is "  exit 0" "0" "$(rc a1)"
+is "  nothing in the sink" "0" "$(nlines "$TMP/a1.sink")"
+run_env a2 "CLAUDE_CODE_ENTRYPOINT=claude-desktop-3p" -- open --surface desktop --desktop-action set_session_model --cwd "$W" --title t --model m2 -- claude
+has "  set_session_model action" "$(lastline a2)" '"tool":"set_session_model"'
+run_env a3 "" -- open --surface desktop --desktop-action start_session --cwd "$W" --title t -- echo hi
+is "shell caller: --desktop-action does not fire, the draft opens" "SPAWNED desktop draft sink" "$(lastline a3)"
+
+echo "== pre-trust step =="
+run_nopy p1 -- open --unattended --surface terminal --cwd "$W" --title t -- echo hi
+is "unattended + no python3: FAILED pretrust python-unavailable" "FAILED pretrust python-unavailable" "$(lastline p1)"
+is "  exit 1, sink 0 lines" "1:0" "$(rc p1):$(nlines "$TMP/p1.sink")"
+run_nopy p2 -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "attended + no python3: FELL_BACK pretrust none python-unavailable" "FELL_BACK pretrust none python-unavailable" "$(line1 p2)"
+is "  then SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline p2)"
+is "  exit 0" "0" "$(rc p2)"
+mkdir -p "$TMP/home"
+run_env p3 "" -- open --unattended --surface terminal --cwd "$TMP/home" --title t -- echo hi
+is "unattended + home cwd (pretrust exit 3): FAILED pretrust not-possible" "FAILED pretrust not-possible" "$(lastline p3)"
+run_env p4 "" -- open --surface terminal --cwd "$TMP/home" --title t -- echo hi
+is "attended + pretrust exit 3: FELL_BACK pretrust none not-possible" "FELL_BACK pretrust none not-possible" "$(line1 p4)"
+is "  then SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline p4)"
+P2="$TMP/py2"; mkdir -p "$P2"
+printf '#!/bin/sh\nexit 2\n' > "$P2/python3"; chmod +x "$P2/python3"
+cp "$FB/launchctl" "$FB/hc" "$P2/"
+run_py2() {
+  _c=$1; shift; [ "${1:-}" = -- ] && shift
+  SPAWN_SINK="$TMP/$_c.sink"; : > "$SPAWN_SINK"
+  env -i LC_ALL=C PATH="$P2:/bin" HOME="$TMP/home" SPAWN_SINK="$SPAWN_SINK" \
+    CLAUDE_CONFIG_DIR="$CFG" SPAWN_NOTIFY=0 "$SPAWN" "$@" \
+    </dev/null >"$TMP/$_c.out" 2>"$TMP/$_c.err"
+  echo $? > "$TMP/$_c.rc"
+}
+run_py2 p5 -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "pretrust exit 2 is a kit bug: FAILED pretrust usage, never continue" "FAILED pretrust usage" "$(lastline p5)"
+is "  exit 1, sink 0 lines" "1:0" "$(rc p5):$(nlines "$TMP/p5.sink")"
+
+echo "== --model on terminal appends to argv unless already present =="
+argv_of() { python3 -c 'import json,sys; print(" ".join(json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])["argv"]))' "$TMP/$1.sink"; }
+run_env m1 "" -- open --surface terminal --cwd "$W" --title t --model m9 -- claude -p
+is "argv gains --model m9 after ARGV" "claude -p --model m9" "$(argv_of m1)"
+run_env m2 "" -- open --surface terminal --cwd "$W" --title t --model m9 -- claude --model other
+is "ARGV already has --model: not duplicated" "claude --model other" "$(argv_of m2)"
+run_env pr1 "" -- open --surface terminal --cwd "$W" --title t --prompt-file "$TMP/pf" -- claude -p
+pfa=$(python3 - "$TMP/pr1.sink" "$TMP/pf" <<'PY'
+import json, sys
+rec = json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])
+prompt = open(sys.argv[2], encoding="utf-8").read()
+print("yes" if rec["argv"][:-1] == ["claude", "-p"] and rec["argv"][-1] == prompt else "no: " + repr(rec["argv"]))
+PY
+)
+is "prompt file content is the first positional after ARGV" "yes" "$pfa"
+
+echo "== usage errors =="
+run_env u1 "" -- open --bogus
+is "unknown flag: exit 2" "2" "$(rc u1)"
+has "  stderr names the flag" "$(cat "$TMP/u1.err")" "--bogus"
+has "  usage on stderr" "$(cat "$TMP/u1.err")" "Usage:"
+is "  sink untouched" "0" "$(nlines "$TMP/u1.sink")"
+run_env u2 "" -- --help
+is "--help: exit 0" "0" "$(rc u2)"
+has "  prints usage on stdout" "$(cat "$TMP/u2.out")" "spawn.sh"
+run_env u3 "" -- open --surface terminal --title t -- echo hi
+is "missing --cwd: exit 2" "2" "$(rc u3)"
+run_env u4 "" -- open --surface bogus --cwd "$W" --title t -- echo hi
+is "bad --surface value: exit 2" "2" "$(rc u4)"
+touch "$TMP/not-exec"   # exists but NOT executable
+run_env u5 "SPAWN_HC_BIN=$TMP/not-exec" -- detect
+is "SPAWN_HC_BIN set but not executable: exit 2" "2" "$(rc u5)"
+has "  stderr names the path" "$(cat "$TMP/u5.err")" "$TMP/not-exec"
+run_env c1 "" -- open --surface terminal --cwd "$TMP/no-such-dir" --title t -- echo hi
+has "missing cwd: FAILED cwd-missing naming the dir" "$(lastline c1)" "FAILED cwd-missing $TMP/no-such-dir"
+is "  exit 1" "1" "$(rc c1)"
+
+echo "== labels.json shared wording (CONTRACT §3 verbatim + model_names_toggle) =="
+lbl=$(python3 - "$LABELS" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+want = {
+ "surface_toggle": "Opens in: {current}  ·  t = switch Terminal/Herdr ⇄ Claude Desktop",
+ "needs_broker": "Claude Desktop needs the free-agents broker entry (plan v2 Increment 2) — not set up yet",
+ "model_names_toggle": "Model names: {current}  ·  m = switch real ⇄ spoofed (Claude-compatible)",
+}
+print("yes" if all(d.get(k) == v for k, v in want.items()) else "no: " + repr(d))
+PY
+)
+is "labels.json carries the three exact strings" "yes" "$lbl"
+
+printf '\npassed %d, failed %d\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]
