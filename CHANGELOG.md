@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.16.0] — 2026-12-12 — native-surface kits: spawn, pretrust and tls kits, --surface launchers, door-kit named kits
+
+### Added
+- **Spawn kit** (`lib/spawn/spawn.sh`, `pretrust.py`, `labels.json`): one place that knows where the caller runs (`spawn.sh detect` → desktop | herdr | terminal | none) and opens a new session there (`spawn.sh open --surface auto|terminal|herdr|desktop`). A Herdr tab for a Herdr caller, a Terminal window for a terminal, a Claude Desktop draft (`claude://code/new`) for Desktop. Every open pre-trusts the folder first (realpath key), resolves `--cwd` to its real path, and says what happened in one result line (`SPAWNED` / `FELL_BACK` / `FAILED`); a fallback is never silent. `SPAWN_SINK` is the test fence: it records the exact command and acts on nothing.
+- **TLS kit** (`lib/tls/tls_trust.py`): the canonical truststore shim. `inject()` is idempotent and never raises; `client_context()` clears only `VERIFY_X509_STRICT` (chain and hostname checks stay on).
+- **`door-kit` named kits**: `door-kit vendor --kit NAME <repo>` copies `lib/NAME/` into a consumer; `door-kit check --kit NAME --against RTC_ROOT <repo>` now also fails with exit 3 when a vendored copy is stale against rtc's current source and exit 4 when that source is unavailable, so a release gate can refuse a stale copy. Without `--kit` everything behaves as before.
+- **`--surface auto|terminal|herdr|desktop`** on `launch-claude-session` and `run-in-terminal`. `auto` follows the caller; the verified Terminal window path is unchanged. A Herdr or Desktop open goes through the spawn kit and relays its result line (STARTED/REPLIED verification stays Terminal-only). `run-in-terminal` refuses `desktop` (a Desktop session cannot host a password prompt) and, called from Desktop, opens a Terminal window and says so.
+
+### Changed
+- `claude_pre_trust.py` is now a thin wrapper over `lib/spawn/pretrust.py` (same CLI and API; the kit keeps the guards both earlier copies had: flock, mkstemp, 0600 backups, verified re-read, home-folder refusal). It no longer crashes on the system Python 3.9.
+- `run-in-terminal` builds the window command in one place for both the Terminal and Herdr paths.
+
+### Tests and known gaps
+- Pinned by tests/test_spawn_kit.sh (87 checks, incl. the non-sink `SPAWNED` verification), tests/test_pretrust.py, tests/test_tls_trust.py, and new cases in test_door_kit.sh, test_launch_claude_session.sh and test_run_in_terminal.sh; the milestone reviewer's mutations each go RED.
+- Known and recorded, not fixed here: `launch-claude-session` itself still uses definition-time `X | None` annotations, so it cannot start under the system Python 3.9 (waypoint `claude-pre-trust-py-73-uses`).
+
 ## [1.15.1] — 2026-12-12 — the 0241 suite-count gate stops refusing a single green pytest run
 
 ### Fixed
