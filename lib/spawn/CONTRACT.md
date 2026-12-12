@@ -68,5 +68,5 @@ Shared UI wording, read by csl, NiceGUI csl and motion-pipeline (never re-typed)
 `importlib.util.spec_from_file_location("<repo>_vendored_tls", Path(__file__).resolve().parent / "<rel>/lib/tls/tls_trust.py")`.
 
 ## 5. `door-kit` named kits
-- `door-kit vendor [--kit NAME] <repo>` → copies `lib/NAME/*` to `<repo>/lib/NAME/`, writes `<repo>/lib/NAME/door-kit.json` = `{"source":"run-to-completion","kit":NAME,"kit_version":"<rtc version>","files":{"<path>":"<sha256>"}}`. `--kit` defaults to `door` (unchanged behaviour).
+- `door-kit vendor [--kit NAME] <repo>` → copies `lib/NAME/*` to `<repo>/lib/NAME/`, writes `<repo>/lib/NAME/door-kit.json` = `{"source":"run-to-completion","kit":NAME,"kit_version":"<rtc version>","sha256":{"<path>":"<sha256>"}}` (the existing `sha256` key is kept so manifests already vendored by check-code and cost-tracker stay valid; `kit` absent = `door`). `--kit` defaults to `door` (unchanged behaviour).
 - `door-kit check [--kit NAME] [--against RTC_ROOT] <repo>` → 0 clean · 1 edited/missing (named) · 2 no manifest · 3 stale vs `RTC_ROOT/lib/NAME/` (named) · 4 `--against` source unavailable (path named). Release gates fail on 1–4.
