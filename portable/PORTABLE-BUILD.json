@@ -102,7 +102,7 @@
       "adaptation_class": "mechanical",
       "evidence_level": "source-inspected",
       "kind": "script",
-      "notes": "vendored byte-identical from free-agents (bin/watch-until.provenance pins source commit + sha256); the ship skill's watcher refs are rewritten bin/ -> scripts/",
+      "notes": "the watch kit (lib/watch/watch-until, owned here since 1.17.0; other repos vendor it with door-kit); the ship skill's watcher refs are rewritten bin/ -> scripts/",
       "path": "scripts/watch-until",
       "surfaces": {
         "chat": false,
@@ -147,7 +147,7 @@
     "scripts/rtc-ship.sh": "8db47210f91c7cfa4a21e331c14ff2d31a0f9d8b3fe3bff8615c2f3d35ef1949",
     "scripts/rtc_changelog.py": "cefc33d4de49e0df15941642076f59fb3b2097896737e57acce495ce3e78181b",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
-    "scripts/watch-until": "9945cfc773381e49322e1004eb1d396556d5481c4fd8eafef5a51400d1e4ea31",
+    "scripts/watch-until": "aad2df9f52181fdf7006168a62a489f139dd8ad2cfe80ea2ca0a24cae3f39df9",
     "skills/autopilot/SKILL.md": "647ea5a822d1e4772d75a8b7e62db66b18c4f9ec1f5de095d946c64e567e2a3f",
     "skills/close-out-the-run/SKILL.md": "7a0cfc18b034716e67ae85f41a1eadab94ed7e0aa5a797d06dd4f9d548a0b259",
     "skills/execute-unattended/SKILL.md": "0f626ce5184cb806e989508e17281e96725601c9e8a569aaca195b73d744ceeb",
@@ -159,7 +159,7 @@
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "0b7e93b164e91ccd9936ccbbaa0eefa2d66a2cfe",
+  "source_commit": "9989cb6a518b16659eca4e457ac54f319a0d5d03",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }

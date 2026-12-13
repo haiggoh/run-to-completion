@@ -81,7 +81,7 @@ COPY_FILES = [
 HOST_TO_PORTABLE = {"scripts/rtc-ship.sh": "bin/rtc-ship.sh",
                     "scripts/rtc_version_surface.py": "bin/rtc_version_surface.py",
                     "scripts/rtc_changelog.py": "bin/rtc_changelog.py",
-                    "scripts/watch-until": "bin/watch-until",
+                    "scripts/watch-until": "lib/watch/watch-until",   # the kit itself; bin/ is only a shim
                     "scripts/door-kit": "bin/door-kit"}
 TRANSFORMS = {
     "skills/autopilot/SKILL.md": [("soft:${CLAUDE_PLUGIN_ROOT}/bin/rtc-ship.sh", "${CLAUDE_PLUGIN_ROOT}/scripts/rtc-ship.sh"),
@@ -143,8 +143,8 @@ COMPONENTS = [
     {"path": "scripts/watch-until", "kind": "script",
      "adaptation_class": "mechanical", "evidence_level": "source-inspected",
      "surfaces": {"chat": False, "cowork": False, "code": True},
-     "notes": "vendored byte-identical from free-agents (bin/watch-until.provenance pins source commit "
-              "+ sha256); the ship skill's watcher refs are rewritten bin/ -> scripts/"},
+     "notes": "the watch kit (lib/watch/watch-until, owned here since 1.17.0; other repos vendor it "
+              "with door-kit); the ship skill's watcher refs are rewritten bin/ -> scripts/"},
     {"path": "scripts/door-kit", "kind": "script",
      "adaptation_class": "mechanical", "evidence_level": "source-inspected",
      "surfaces": {"chat": False, "cowork": False, "code": True},

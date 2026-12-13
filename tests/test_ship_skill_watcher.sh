@@ -65,7 +65,7 @@ lacks "portable skill has no bin/watch-until left" "$psk" 'bin/watch-until'
 
 echo "== no machine-specific paths in shipped files =="
 # CHANGELOG.md is excluded on purpose: historical entries document old defaults.
-hits=$(grep -r -l -e 'ClaudeWorkspace' -e 'plugins/cache' "$ROOT/skills" "$ROOT/portable/skills" "$ROOT/scripts/vendor-watch-until.sh" "$ROOT/bin/watch-until.provenance" "$ROOT/README.md" 2>/dev/null)
+hits=$(grep -r -l --exclude-dir=__pycache__ -e 'ClaudeWorkspace' -e 'plugins/cache' "$ROOT/skills" "$ROOT/portable/skills" "$ROOT/lib/watch" "$ROOT/README.md" 2>/dev/null)
 if [ -z "$hits" ]; then ok "no ~/ClaudeWorkspace or plugin-cache path in shipped files"; else bad "no machine-specific paths in shipped files" "none" "$hits"; fi
 
 printf '\npassed %d, failed %d\n' "$pass" "$fail"

@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.17.0] — 2026-12-13 — watch kit: rtc owns watch-until, other repos vendor it with door-kit
+
+### Added
+- **Watch kit** (`lib/watch/watch-until`): the transient watcher is now a run-to-completion kit, like spawn and tls. Other repos vendor it with `door-kit vendor --kit watch <repo>` and their ship gate catches a hand edit (exit 1) or a stale copy (exit 3). The kit is free-agents' current watch-until, so rtc now has the `DETECTED-FAILED` / `DONE` verdict split and the `--stall` ≥ 30 refusal it had missed: the old vendored copy was five free-agents commits behind.
+- `tests/test_python_kits.sh`: the gate now runs the kits' Python tests (`test_pretrust.py`, `test_watch_until.py`). Before this, nothing in the gate ran `test_pretrust.py`. It fails, never skips, when no pytest is found (`RTC_PYTEST` overrides).
+
+### Changed
+- `bin/watch-until` is a shim that runs the kit; `portable/scripts/watch-until` is built from the kit.
+- `tests/test_watch_until_vendored.sh` is now `tests/test_watch_kit.sh` (the ship-log pattern checks are kept; the provenance checks are gone with the provenance file).
+- The shipped-paths scan in `test_ship_skill_watcher.sh` skips `__pycache__` (git-ignored, never shipped).
+
+### Removed
+- `scripts/vendor-watch-until.sh` and `bin/watch-until.provenance`: they copied watch-until from free-agents and pinned its sha, but nothing compared the pin with the source, so the copy went stale unnoticed. Fixes to watch-until now go to `lib/watch/` here.
+
 ## [1.16.0] — 2026-12-12 — native-surface kits: spawn, pretrust and tls kits, --surface launchers, door-kit named kits
 
 ### Added

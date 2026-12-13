@@ -335,8 +335,8 @@ worktree and the `cd` remedy (since 1.7.8), so the background route — which ne
 door — still tells the caller whose cwd died.
 
 The ship skill arms exactly this watcher with every background ship: the vendored
-`bin/watch-until` (`bin/watch-until.provenance` pins the free-agents source commit + sha256;
-`scripts/watch-until` in the portable package).
+`bin/watch-until`, a shim for the **watch kit** `lib/watch/watch-until` (owned here; other repos
+vendor it with `door-kit vendor --kit watch`; `scripts/watch-until` in the portable package).
 
 Nothing is lost to a judgment call. What may be reaped without a backup is decided in
 `cleanup_extra()`, and its rules match those of a separate manual `worktree remove` guard —
