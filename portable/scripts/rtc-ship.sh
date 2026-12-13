@@ -45,6 +45,12 @@
 #                   rebase and again right before tagging (2026-11-28 broken-tag lesson)
 #   rtc-ship.sh --help
 #
+# Preflight the cwd: run the ship from OUTSIDE <worktree-dir> (e.g. the canonical checkout).
+# The reap deletes <worktree-dir> at the end, and the ship refuses up front (exit 2) while any
+# shell's cwd — including the session's own — is inside it. A `cd` inside a run_in_background
+# command does NOT move the session cwd: make the `cd` its own foreground call first, and after
+# arming a background ship, `cd ~` immediately.
+#
 # Exit codes (the same vocabulary on every surface — the ship loop, --test-only, --versions-only):
 #   0     success
 #   1     a gate, the version check, or a later ship step failed

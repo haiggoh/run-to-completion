@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.17.2] — 2026-12-14 — ship preflight primer: run rtc-ship from outside the worktree it reaps
+
+### Docs — the reap-refusal preflight now lives where sessions read it at decision time
+
+- `rtc-ship.sh --help` (the header block `usage()` prints) gained a "Preflight the cwd"
+  section: run from OUTSIDE `<worktree-dir>`; the reap deletes it and the ship refuses up
+  front (exit 2) while any shell's cwd — including the session's own — is inside; a `cd`
+  inside a `run_in_background` command does NOT move the session cwd; after arming a
+  background ship, `cd ~` immediately.
+- `skills/ship/SKILL.md` flow step 1 gained the same preflight as a bullet next to the
+  ship-target rule, so `/ship` surfaces it at the exact moment.
+- No behavior change and no new hook — the exit-2 refusal remains the barrier. The
+  recurring trap (~8 sessions; memory `rtc-ship-invocation-and-reaping.md`, observation
+  0266) was a placement defect: the sentence previously lived only in recall-only memory.
+  A user-scope primer for consumer repos already exists at
+  `~/.claude/rules/plain-repo-rtc-ship.md` (`paths: **/rtc-ship.json`); this release
+  propagates the same sentence to all plugin users.
+
 ## [1.17.1] — 2026-12-13 — the watch shim refuses to be imported instead of exec'ing the importer
 
 ### Fixed
