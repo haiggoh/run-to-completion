@@ -7,6 +7,7 @@
 - `tests/test_python_kits.sh`: the gate now runs the kits' Python tests (`test_pretrust.py`, `test_watch_until.py`). Before this, nothing in the gate ran `test_pretrust.py`. It fails, never skips, when no pytest is found (`RTC_PYTEST` overrides).
 
 ### Changed
+- Spawn kit `labels.json`: new `surface_line` (info-only form until the broker exists); `surface_toggle` and `model_names_toggle` take a `{key}` placeholder instead of a fixed `t` / `m` (both letters are already taken in csl's lane screens).
 - `bin/watch-until` is a shim that runs the kit; `portable/scripts/watch-until` is built from the kit.
 - `tests/test_watch_until_vendored.sh` is now `tests/test_watch_kit.sh` (the ship-log pattern checks are kept; the provenance checks are gone with the provenance file).
 - The shipped-paths scan in `test_ship_skill_watcher.sh` skips `__pycache__` (git-ignored, never shipped).

@@ -283,14 +283,15 @@ lbl=$(python3 - "$LABELS" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 want = {
- "surface_toggle": "Opens in: {current}  ·  t = switch Terminal/Herdr ⇄ Claude Desktop",
+ "surface_line": "Opens in: {current}",
+ "surface_toggle": "Opens in: {current}  ·  {key} = switch Terminal/Herdr ⇄ Claude Desktop",
  "needs_broker": "Claude Desktop needs the free-agents broker entry (plan v2 Increment 2) — not set up yet",
- "model_names_toggle": "Model names: {current}  ·  m = switch real ⇄ spoofed (Claude-compatible)",
+ "model_names_toggle": "Model names: {current}  ·  {key} = switch real ⇄ spoofed (Claude-compatible)",
 }
 print("yes" if all(d.get(k) == v for k, v in want.items()) else "no: " + repr(d))
 PY
 )
-is "labels.json carries the three exact strings" "yes" "$lbl"
+is "labels.json carries the four exact strings" "yes" "$lbl"
 
 echo "== NON-sink verification: what SPAWNED / FELL_BACK / FAILED mean (M1 QC rows 5-10) =="
 # stubs first on PATH: a real osascript / open must never run. FAKE_WID is the window id osascript prints.
