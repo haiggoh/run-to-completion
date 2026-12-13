@@ -51,7 +51,8 @@
 #   2     usage or config error (unknown flag, bad version argument, invalid rtc-ship.json value),
 #         or the door refused the target: the canonical checkout / not inside a git work tree /
 #         a shell standing inside the worktree the ship will reap (refuses only when reaping is on)
-#   124   a gate STALLED — no output and no CPU for the stall window (the timeout(1) convention).
+#   124   a gate STALLED — no output and no CPU for the stall window, or no output for twice
+#         the window however busy the CPU (a spin) (the timeout(1) convention).
 #         It dominates a mixed run (a stall beats an ordinary failure). Callers may branch on 124
 #         (e.g. re-run with RTC_BASELINE=1 for a branch-only vs pre-existing label); any non-zero
 #         exit is still a failure, so existing callers keep working.
@@ -186,6 +187,8 @@ run_logged() {  # run_logged <label> <log> <cmd...>
 # (process tree as comm — never argv, which can carry secrets — plus the log tail) and kills only
 # that tree. CPU time is counted in CENTISECONDS, and only a gain of >= STALL_MIN_CPU_PCT of one
 # core between samples is progress (1.8.3): a hung test's idle event loop trickles ~2% forever.
+# CPU without output is progress for ONE extra window only: 2x stall_seconds of silence is a
+# STALL however busy the tree (1.16.1 — a self-exec shim loop spun ~40% for 17 min unseen).
 # ----------------------------------------------------------------------------------------------
 
 STALL_MIN_CPU_PCT=10   # watch_gate: tree CPU below this % of one core is not progress
@@ -323,9 +326,11 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
                 # non-zero first: this tree is kill_treed and the sibling's rc is left in BG_RC
                 # for gates() to classify. Stall = the log size unchanged AND the tree CPU gaining
                 # < STALL_MIN_CPU_PCT of a core, across samples spanning >= stall_seconds;
+                # OR no output at all for 2x stall_seconds however busy the CPU (a spin);
                 # samples every ${RTC_STALL_POLL:-15} s.
   local label=$1 log=$2 pid=$3 bg=${4:-}
-  local stall poll size cpu last_size=-1 last_cpu=-1 stall_start now rc dt last_now=''
+  local stall poll size cpu last_size=-1 last_cpu=-1 stall_start quiet_start stall_why now rc dt
+  local last_now=''
   stall=$(stall_seconds) || return 1
   poll=${RTC_STALL_POLL:-15}
   case "$poll" in ''|*[!0-9]*|0) poll=15 ;; esac
@@ -368,12 +373,22 @@ watch_gate() {  # watch_gate <label> <log> <pid> [<bg-pid>] — wait for the gat
     # (1% = 1 cs/s): a hung test's idle event loop trickles ~2% (mp 0.8.15: 2 h 52 min unseen),
     # real work runs 50-100%. shortcut: fixed floor; make it configurable if a repo's quiet gate
     # legitimately runs below it.
+    # Output alone resets quiet_start: CPU without output buys at most ONE extra window (2x
+    # stall), so a spin — a shim exec-ing itself burned ~40% for 17 min, 2026-12-13 — still ends.
+    if [ "$size" != "$last_size" ] || [ "$last_cpu" -lt 0 ]; then quiet_start=$now; fi
+    stall_why=''
     if [ "$size" != "$last_size" ] || [ "$last_cpu" -lt 0 ] \
        || [ $((cpu - last_cpu)) -ge $((dt * STALL_MIN_CPU_PCT)) ]; then
       stall_start=$now                                   # progress: restart the quiet window
+      if [ $((now - quiet_start)) -ge $((2 * stall)) ]; then
+        stall_why="no output for $((2 * stall))s while burning CPU (a spin, not progress)"
+      fi
     elif [ $((now - stall_start)) -ge "$stall" ]; then
+      stall_why="no output and no CPU for ${stall}s"
+    fi
+    if [ -n "$stall_why" ]; then
       {
-        printf 'STALLED %s: no output and no CPU for %ss\n' "$label" "$stall"
+        printf 'STALLED %s: %s\n' "$label" "$stall_why"
         ps -o pid=,ppid=,stat=,etime=,time=,comm= \
           -p "$(tree_pids "$pid" | paste -s -d, -)" 2>/dev/null || :
         tail -n 30 "$log" 2>/dev/null || :

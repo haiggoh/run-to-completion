@@ -47,6 +47,19 @@ has "step 4 confirms nothing was published via git ls-remote" "$step4" "git ls-r
 has "step 4 TaskStops the ship only if it is still running" "$step4" 'TaskStop` the ship only if it is still running'
 has "step 4 keeps the do-not-retry-blindy rule" "$step4" "do not retry blindly"
 has "step 4 relaunches ship AND watcher together" "$step4" "relaunch ship AND watcher"
+has "step 4 arms a SILENCE watcher too (a hang prints no ✖)" "$step4" "SILENCE watcher"
+has "the silence watcher fires on a 10-min-stale log" "$step4" '-mmin +10'
+has "the silence watcher also ends on ^EXIT:" "$step4" "--cmd \"grep -aq '^EXIT:'"
+
+echo "== the documented silence predicate fires on a stale log and on EXIT:, not on a fresh one =="
+pred=$(printf '%s\n' "$step4" | grep -- '--cmd "grep' | head -1 | sed -e 's/.*--cmd "//' -e 's/" --deadline.*//' -e 's/\\"/"/g' -e 's/\\\$/$/g')
+L="$TMP/silence.log"; export L
+echo running > "$L"
+( eval "$pred" ) && r=fired || r=quiet; is "a fresh log without EXIT: stays quiet" quiet "$r"
+touch -t 202001010000 "$L"
+( eval "$pred" ) && r=fired || r=quiet; is "a 10-min-stale log fires" fired "$r"
+echo "EXIT:0" >> "$L"
+( eval "$pred" ) && r=fired || r=quiet; is "a log with EXIT: fires" fired "$r"
 
 echo "== the documented launch line propagates the ship's real exit (stub rtc-ship.sh exits 3) =="
 line=$(printf '%s\n' "$step4" | grep 'rtc-ship\.sh' | grep '> "\$L"' | head -1 | sed 's/^[[:space:]]*//; s/^`//; s/`$//')

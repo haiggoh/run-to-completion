@@ -15,6 +15,17 @@
 ### Removed
 - `scripts/vendor-watch-until.sh` and `bin/watch-until.provenance`: they copied watch-until from free-agents and pinned its sha, but nothing compared the pin with the source, so the copy went stale unnoticed. Fixes to watch-until now go to `lib/watch/` here.
 
+## [1.16.1] — 2026-12-13 — the door-kit shim can no longer exec itself; the watchdog catches a silent spin
+
+### Fixed
+- **Canonical consumer shim `install/door-kit-shim.sh`.** The `bin/door-kit` shim in consumer repos ended in a bare `exec door-kit "$@"`. When another plugin's identical shim, or the shim's own `bin/`, came first on PATH, it re-exec'd itself forever. On 2026-12-13 a lasting-plans ship sat 17 min in the `door-kit check` gate with no output. The shim now execs the first `door-kit` on PATH that is not a shim: it skips its own directory and any file carrying the line `shim to the door-kit tool`, which every shim, old or new, has. When only shims are on PATH it exits 127 with one line saying so. Consumers copy this file verbatim.
+- **The stall watchdog now catches a gate that burns CPU and prints nothing.** CPU without output used to count as progress forever, so a spinning gate (~40% of a core) never tripped. CPU now buys one extra window only: a gate with no output for 2× `stall_seconds` (default 1200 s) is STALLED (124), whatever the CPU. The `.stall` diagnosis names it: `no output for Ns while burning CPU (a spin, not progress)`.
+- **The ship skill now arms a SILENCE watcher next to the `✖` watcher.** A hang prints no `✖`, so the `✖` watcher sat quiet for all 17 min. Step 4 now also launches `watch-until --cmd "…find "$L" -mmin +10…"`, which wakes the agent once the ship log has been still for 10 min and ends with the ship on `^EXIT:`. The skill says a silence is a wake-up to check the gate log, not a verdict.
+
+### Tests
+- `tests/test_door_kit_shim.sh` (7 checks): two shims first on PATH (a new one and an old-style `exec door-kit` one) still reach the real tool, `--help` is forwarded, and with only shims on PATH the shim exits 127 in under 5 s. All 7 fail against the old shim.
+- `tests/test_stall_progress.sh`: a new spin case (silent, busy for 80 s against a 3 s window) must end as 124 with the spin diagnosis. The busy-silent case now runs against a 6 s window, so it still outlives one window.
+
 ## [1.16.0] — 2026-12-12 — native-surface kits: spawn, pretrust and tls kits, --surface launchers, door-kit named kits
 
 ### Added

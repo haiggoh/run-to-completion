@@ -144,7 +144,7 @@
     "lib/door/door.sh": "201756023b6f6f489c66aada975f29ab7f9c244fd1d2e8fdaee66285ad076aaf",
     "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
     "scripts/door-kit": "1f0ecd70348efc3e00192fe4df22ff8d825f4629da3850b06a48b714c6224bf0",
-    "scripts/rtc-ship.sh": "8db47210f91c7cfa4a21e331c14ff2d31a0f9d8b3fe3bff8615c2f3d35ef1949",
+    "scripts/rtc-ship.sh": "fd14aa8a441bb358131a112cc6eaddd84c438df4acc606c50790eb106ff2b369",
     "scripts/rtc_changelog.py": "cefc33d4de49e0df15941642076f59fb3b2097896737e57acce495ce3e78181b",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
     "scripts/watch-until": "aad2df9f52181fdf7006168a62a489f139dd8ad2cfe80ea2ca0a24cae3f39df9",
@@ -153,13 +153,13 @@
     "skills/execute-unattended/SKILL.md": "0f626ce5184cb806e989508e17281e96725601c9e8a569aaca195b73d744ceeb",
     "skills/run-to-completion/SKILL.md": "51753ca3d9b8584182462be1c0c815904418d90442b698e4624b634f3fbdc3a9",
     "skills/ship-config/SKILL.md": "03504639efdfaf9bdb9c4baceb594e446c7b20e13cb1a225b6d4af55656c1e72",
-    "skills/ship/SKILL.md": "dd3319c46945ec7e7b82eb3ba6eb4568b9ee672f95a3a22a6f8318260f45e553",
+    "skills/ship/SKILL.md": "7c7973262ff10d04b1949155c29ddcf539b89a14a96760cb1b96d4e2fd2ec31b",
     "skills/terminal-handoff/SKILL.md": "2fd225b0c4ae1aee0ea5d931caf858a6d37a1378da44fe0b0432f5db5fd016ad",
     "skills/triage-for-autonomy/SKILL.md": "ad8acd73bfe3018711658bbb9f710e253b41011ef654ba0b376c36315ea77790",
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "6cd6535948c739ba1f71744907760c4b8dbd6ef7",
+  "source_commit": "c221dd357b1a8cd5392223673ade2ee84aea2c0a",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }
