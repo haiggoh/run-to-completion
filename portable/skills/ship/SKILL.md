@@ -55,6 +55,14 @@ the verdicts. It does not re-implement any loop step.
    so the run_in_background notice always reported success). Both launches with
    `run_in_background`, and the watcher:
    `${CLAUDE_PLUGIN_ROOT}/scripts/watch-until --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m`
+   plus, also in the same response, a SILENCE watcher, because a hang prints no `✖` (2026-12-13:
+   a self-exec'ing door-kit shim sat 17 min with the `✖` watcher silent):
+   `${CLAUDE_PLUGIN_ROOT}/scripts/watch-until --cmd "grep -aq '^EXIT:' \"$L\" || [ -n \"\$(find \"$L\" -mmin +10)\" ]" --deadline 90m`
+   It fires when the ship ends (`^EXIT:` in "$L") or when "$L" has not changed for 10 min. A
+   silence is a wake-up, not a verdict: a long gate keeps the ship log quiet while its own gate log
+   grows. So check the gate log rtc-ship named. If it still grows, re-arm the silence watcher. If
+   not, report the hang (rtc-ship's watchdog ends a silent gate after 2× `stall_seconds` even when
+   it burns CPU).
    On the watcher's DETECTED with a `✖`: read the FAILED/`✖` lines in "$L", report them,
    `TaskStop` the ship only if it is still running (with fail-fast it normally already
    exited), confirm nothing was published (`git ls-remote` the default branch and the tag),
