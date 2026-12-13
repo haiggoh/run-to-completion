@@ -136,7 +136,7 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "ee4041f1fe3a7ea573d9d6ea7a77e309f590d761c86bd69d5e1d33960c9a52ae",
+    ".claude-plugin/plugin.json": "9cbd19663bfc09676f1d7e6b739967a135d6faccaee01cf381401a73f8119e5a",
     "hooks/check-tag-visibility.py": "15fcb5fffbcf5563643edfa8b2f41c8f00006e2dd5a8960d3aa909ac1e39b6e3",
     "hooks/hooks.json": "c8934e1793d3f85e66ef7a45ccdc645f551421bd75384c2b33b28e723baf4588",
     "hooks/nudge.sh": "c802bbe1b1578eb7d9be2bca2d3b95d554c8caf52763a413a6a5b711752744db",
@@ -144,7 +144,7 @@
     "lib/door/door.sh": "201756023b6f6f489c66aada975f29ab7f9c244fd1d2e8fdaee66285ad076aaf",
     "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
     "scripts/door-kit": "1f0ecd70348efc3e00192fe4df22ff8d825f4629da3850b06a48b714c6224bf0",
-    "scripts/rtc-ship.sh": "8db47210f91c7cfa4a21e331c14ff2d31a0f9d8b3fe3bff8615c2f3d35ef1949",
+    "scripts/rtc-ship.sh": "fd14aa8a441bb358131a112cc6eaddd84c438df4acc606c50790eb106ff2b369",
     "scripts/rtc_changelog.py": "cefc33d4de49e0df15941642076f59fb3b2097896737e57acce495ce3e78181b",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
     "scripts/watch-until": "9945cfc773381e49322e1004eb1d396556d5481c4fd8eafef5a51400d1e4ea31",
@@ -159,7 +159,7 @@
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "0b7e93b164e91ccd9936ccbbaa0eefa2d66a2cfe",
+  "source_commit": "9989cb6a518b16659eca4e457ac54f319a0d5d03",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }
