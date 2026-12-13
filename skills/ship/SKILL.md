@@ -22,6 +22,13 @@ the verdicts. It does not re-implement any loop step.
      free-text Other), then pick the worktree from `git -C <path> worktree list`.
    The default branch is resolved, never assumed (`bin/rtc-ship.sh --which-config`),
    and a worktree is the only safe ship target — never the canonical checkout.
+   - **Preflight the cwd (the reap):** the loop reaps the target worktree at the end and
+     refuses up front (exit 2, "a shell is standing inside it") while any shell's cwd —
+     including this session's — is inside it. Before running the loop, `cd` to the canonical
+     checkout as its OWN foreground call (a `cd` inside a `run_in_background` command does
+     not move the session cwd), then pass the worktree as the argument. After arming a
+     background ship, `cd ~` as its own command immediately, or the next foreground command
+     fails unrun when the reap deletes the cwd.
 2. **Version and title — derived, not asked.** Read the target repo's declared manifest
    (rtc-ship.json `manifest`, default `.claude-plugin/plugin.json`) and its top CHANGELOG
    entry: version = `X.Y.(Z+1)`; title = the CHANGELOG entry's text after the date, else
