@@ -40,7 +40,7 @@ BIN = ROOT / "lib" / "watch" / "watch-until"   # the watch kit (moved from free-
 
 
 def load_module():
-    """Import the extensionless bin/watch-until as a module (for the injected-clock test)."""
+    """Import the extensionless kit lib/watch/watch-until as a module (for the injected-clock test)."""
     loader = importlib.machinery.SourceFileLoader("watch_until", str(BIN))
     spec = importlib.util.spec_from_loader("watch_until", loader)
     assert spec is not None and spec.loader is not None
@@ -424,6 +424,18 @@ class CliContract(unittest.TestCase):
         r = run_watch(["--session-progress", "x", "--stall", "5"], timeout=30)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("at least 30", r.stderr)
+
+    def test_shim_import_raises_instead_of_exec(self):
+        """SourceFileLoader-importing bin/watch-until must raise, never execv over the
+        importer (free-agents fff41df2: a test importing the shim replaced 59 pytest
+        workers with watchers, exit 5 'no tests ran')."""
+        shim = ROOT / "bin" / "watch-until"
+        loader = importlib.machinery.SourceFileLoader("watch_until_shim", str(shim))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        with self.assertRaisesRegex(ImportError, "lib/watch/watch-until"):
+            loader.exec_module(mod)
 
 
 if __name__ == "__main__":

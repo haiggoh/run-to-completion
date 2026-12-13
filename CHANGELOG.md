@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.17.1] — 2026-12-13 — the watch shim refuses to be imported instead of exec'ing the importer
+
+### Fixed
+- **`bin/watch-until` (the shim) raises `ImportError` when imported** instead of running its module-level `execv`, which replaced the importer's process with a watcher. Latent in rtc itself (its tests load the kit directly), but live in consumers: free-agents hit it when a status-line test imported the shim and each of 59 pytest workers died at collection with exit 5 'no tests ran' (fixed there in fff41df2, shipped 0.83.0). This ports the same guard and wording, so both shims stay in lockstep.
+
+### Tests
+- `test_shim_import_raises_instead_of_exec` (tests/test_watch_until.py): a SourceFileLoader import of the shim must raise `ImportError` naming the kit. The RED run was the hazard itself — against the unguarded shim the pytest process was replaced mid-run (output cut during the test, exit 2). Also fixes the stale `load_module` docstring (it said bin/watch-until; the kit moved to lib/watch/ in 1.17.0).
+
 ## [1.17.0] — 2026-12-13 — watch kit: rtc owns watch-until, other repos vendor it with door-kit
 
 ### Added
