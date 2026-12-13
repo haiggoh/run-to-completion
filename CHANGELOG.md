@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.3] — 2026-12-14 — watch-until --stall for --file-regex; ship-skill silence watcher uses it
+
+### Added
+- **`--stall MIN` now works with `--file-regex PATH REGEX`.** A file whose (size, mtime) sig is unchanged for MIN minutes fires as STALL (exit 4) with a verdict line naming the window, reusing the session probe's stall pattern; a regex match still wins as DETECTED. The ≥30m refusal (obs 0237) stays on `--session-progress` only — a log's silence is a wake-up signal, the kill lives in the ship watchdog. `--stall` without `--session-progress`/`--file-regex` is a usage error (exit 2).
+
+### Changed
+- **The ship skill's silence watcher (step 4)** now runs `--file-regex "$L" '^EXIT:' --stall 10 --deadline 90m` instead of the `--cmd "grep … || find -mmin +10"` stopgap shipped in 1.16.1 — same semantics (fires on `^EXIT:` or 10 min of log silence), one vendored tool, no shell-quoting.
+
+### Tests
+- `tests/test_watch_until.py` `FileRegexStall` (4 tests): probe-level STALL on a silent file, regex-beats-stall, change-resets-the-clock control; CLI exit 4 on a silent log, exit 2 for `--stall` on an unsupported predicate, DETECTED with `--stall` on an `EXIT:` line. RED first (TypeError / exit 2); mutation (stall branch disabled) back to RED; restored green; full module 26 passed.
+- The kit's `--self-test` gained the file-regex stall positive plus both controls (silent file fires, changing file does not, match beats stall).
+- `tests/test_ship_skill_watcher.sh` pins the new `--stall 10` form, lacks `-mmin`, and behaviourally runs the documented watcher against quiet (exit 1) / silent (exit 4) / `EXIT:` (exit 0) logs — 25 passed; `tests/test_watch_kit.sh` 9 passed.
 ## [1.17.2] — 2026-12-14 — ship preflight primer: run rtc-ship from outside the worktree it reaps
 
 ### Docs — the reap-refusal preflight now lives where sessions read it at decision time

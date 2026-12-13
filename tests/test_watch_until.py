@@ -214,6 +214,65 @@ class FileRegexAnchors(unittest.TestCase):
             self.assertFalse(mod.make_file_regex_probe(str(f), "^absent")(time.time()).detected)
 
 
+class FileRegexStall(unittest.TestCase):
+    """--stall with --file-regex: a file whose (size, mtime) sig is unchanged for MIN minutes
+    fires as STALL (exit 4); a regex match still wins as DETECTED; a file that keeps changing
+    never stalls. The >=30m floor stays on --session-progress only (obs 0237): a log's silence
+    is a wake-up signal — the kill lives in the ship watchdog, not here."""
+
+    def test_probe_stall_fires_and_controls_hold(self):
+        mod = load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "ship.log"
+            f.write_text("gate running\n")
+            old = time.time() - 3600
+            os.utime(f, (old, old))            # last change an hour ago
+            pr = mod.make_file_regex_probe(str(f), "DONE", stall_s=60.0)
+            p = pr(time.time())
+            self.assertTrue(p.detected and p.stall, repr(p))
+            self.assertIn("unchanged for", p.evidence)
+            # a regex match beats the stall: DETECTED, not STALL
+            pr2 = mod.make_file_regex_probe(str(f), "gate", stall_s=60.0)
+            p2 = pr2(time.time())
+            self.assertTrue(p2.detected and not p2.stall, repr(p2))
+            # control: a file that changes between polls resets the clock, never stalls
+            cf = Path(tmp) / "changing.log"
+            cf.write_text("v1\n")
+            cpr = mod.make_file_regex_probe(str(cf), "DONE", stall_s=60.0)
+            t0 = time.time()
+            cpr(t0)
+            cf.write_text("v2\n")
+            os.utime(cf, (t0 + 120, t0 + 120))
+            p3 = cpr(t0 + 30)
+            self.assertFalse(p3.detected or p3.stall, repr(p3))
+
+    def test_cli_file_regex_stall_exit4_on_silent_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "ship.log"
+            f.write_text("gate running\n")
+            old = time.time() - 120
+            os.utime(f, (old, old))
+            # small MIN is allowed for --file-regex without WATCH_UNTIL_ALLOW_SMALL_STALL
+            r = run_watch(["--file-regex", str(f), "zzz-nope", "--stall", "0.02",
+                           "--deadline", "3", "--min-interval", "0.1"])
+            self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+            self.assertTrue(r.stdout.startswith("STALL"), r.stdout)
+
+    def test_cli_stall_needs_session_or_file_predicate(self):
+        r = run_watch(["--cmd", "true", "--stall", "5"])
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("--stall", r.stderr)
+
+    def test_cli_file_regex_match_with_stall_is_detected_exit0(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "ship.log"
+            f.write_text("...work...\nEXIT: 0\n")
+            r = run_watch(["--file-regex", str(f), "^EXIT:", "--stall", "30",
+                           "--deadline", "2"])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue(r.stdout.startswith("DETECTED"), r.stdout)
+
+
 class PortListen(unittest.TestCase):
     def test_port_listen(self):
         s = socket.socket()

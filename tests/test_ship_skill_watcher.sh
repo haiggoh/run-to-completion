@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_ship_skill_watcher.sh — the ship skill launches every background ship TOGETHER with
 # the vendored log watcher in the same response: watch-until --file-regex on a fresh per-run log
-# with the pinned regex '(?m)✖|^EXIT:', plus the TaskStop rule for a detected ✖. The portable
-# copy must reference scripts/watch-until, never bin/watch-until.
+# with the pinned regex '(?m)✖|^EXIT:', plus a SILENCE watcher (--file-regex '^EXIT:' --stall 10,
+# behaviourally exercised below against quiet/STALL/DETECTED logs), plus the TaskStop rule for
+# a detected ✖. The portable copy must reference scripts/watch-until, never bin/watch-until.
 #
 # Cases: host_skill_has_watcher_launch, portable_skill_uses_scripts_path,
 # launch_line_propagates_real_exit (literal asserts + a behavioural run with a stub rtc-ship.sh).
@@ -48,18 +49,22 @@ has "step 4 TaskStops the ship only if it is still running" "$step4" 'TaskStop` 
 has "step 4 keeps the do-not-retry-blindy rule" "$step4" "do not retry blindly"
 has "step 4 relaunches ship AND watcher together" "$step4" "relaunch ship AND watcher"
 has "step 4 arms a SILENCE watcher too (a hang prints no ✖)" "$step4" "SILENCE watcher"
-has "the silence watcher fires on a 10-min-stale log" "$step4" '-mmin +10'
-has "the silence watcher also ends on ^EXIT:" "$step4" "--cmd \"grep -aq '^EXIT:'"
+has "the silence watcher watches the log with --stall 10" "$step4" "'^EXIT:' --stall 10"
+lacks "step 4 no longer uses the --cmd find -mmin stopgap" "$step4" '-mmin'
 
-echo "== the documented silence predicate fires on a stale log and on EXIT:, not on a fresh one =="
-pred=$(printf '%s\n' "$step4" | grep -- '--cmd "grep' | head -1 | sed -e 's/.*--cmd "//' -e 's/" --deadline.*//' -e 's/\\"/"/g' -e 's/\\\$/$/g')
-L="$TMP/silence.log"; export L
+echo "== the documented silence watcher: quiet on a fresh log, STALL on a silent one, DETECTED on EXIT: =="
+# (the engine clock is monotonic, so --stall measures watcher uptime with the file unchanged;
+#  0.02m = 1.2s makes the STALL verdict observable in a fast test)
+WU="$ROOT/lib/watch/watch-until"
+L="$TMP/silence.log"
 echo running > "$L"
-( eval "$pred" ) && r=fired || r=quiet; is "a fresh log without EXIT: stays quiet" quiet "$r"
-touch -t 202001010000 "$L"
-( eval "$pred" ) && r=fired || r=quiet; is "a 10-min-stale log fires" fired "$r"
+python3 "$WU" --file-regex "$L" '^EXIT:' --stall 10 --deadline 1 --min-interval 0.1 >/dev/null 2>&1
+is "a fresh log without EXIT: times out quiet (exit 1)" 1 "$?"
+python3 "$WU" --file-regex "$L" '^EXIT:' --stall 0.02 --deadline 3 --min-interval 0.1 >/dev/null 2>&1
+is "a log silent for the stall window fires STALL (exit 4)" 4 "$?"
 echo "EXIT:0" >> "$L"
-( eval "$pred" ) && r=fired || r=quiet; is "a log with EXIT: fires" fired "$r"
+python3 "$WU" --file-regex "$L" '^EXIT:' --stall 10 --deadline 2 >/dev/null 2>&1
+is "a log with EXIT: fires DETECTED (exit 0)" 0 "$?"
 
 echo "== the documented launch line propagates the ship's real exit (stub rtc-ship.sh exits 3) =="
 line=$(printf '%s\n' "$step4" | grep 'rtc-ship\.sh' | grep '> "\$L"' | head -1 | sed 's/^[[:space:]]*//; s/^`//; s/`$//')
