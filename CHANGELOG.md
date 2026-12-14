@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.17.4] — 2026-12-14 — --stall/--file-regex: honest clock comment and a discriminating reset control
+
+### Fixed
+- **`--stall`/`--file-regex` clock semantics now documented honestly.** A wall-clock probe call (tests, `--self-test`) uses the file's mtime for prior idleness, but the engine's clock is `time.monotonic()` (uptime), so there an already-stale file still needs one stall-window of watcher uptime to fire. The comment claimed mtime idleness unconditionally, which was misleading; the inline comment now states both cases. No behavior change (the ≥30m-free file-regex semantics, the STALL exit code and the regex-wins precedence are unchanged).
+- **The "a changed file is not stalled" control is now discriminating.** It called the probe at `t0+30` against a 60 s window, so it passed even with the sig-change reset branch removed. It now calls at `t0+120` (past the window), so removing the reset turns it RED — verified by mutation (removed reset: self-test FAIL + the test fails; restored: green). Same strengthened in the kit's `--self-test` and `tests/test_watch_until.py`.
+
+### Tests
+- `tests/test_watch_until.py` 26 passed; `tests/test_ship_skill_watcher.sh` 25 passed; `tests/test_watch_kit.sh` 9 passed; mutation RED→restored→GREEN on the new control.
+
 ## [1.17.3] — 2026-12-14 — watch-until --stall for --file-regex; ship-skill silence watcher uses it
 
 ### Added

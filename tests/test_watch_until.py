@@ -243,7 +243,9 @@ class FileRegexStall(unittest.TestCase):
             cpr(t0)
             cf.write_text("v2\n")
             os.utime(cf, (t0 + 120, t0 + 120))
-            p3 = cpr(t0 + 30)
+            # t0+120 is PAST the stall window: a missed reset would fire here — the control
+            # discriminates (it cannot pass with the sig-change branch removed)
+            p3 = cpr(t0 + 120)
             self.assertFalse(p3.detected or p3.stall, repr(p3))
 
     def test_cli_file_regex_stall_exit4_on_silent_log(self):
