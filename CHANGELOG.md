@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.17.7] — 2026-12-14 — feat: spawn in the parent's own terminal app (iTerm2/WezTerm)
+
+### Added — terminal spawns open in the terminal the parent actually runs in
+- `lib/spawn/spawn.sh open_terminal` maps `TERM_PROGRAM`: `Apple_Terminal` → Terminal.app
+  (AppleScript unchanged), `iTerm.app` → iTerm2 (`create window with default profile` +
+  `write text`), `WezTerm`/`wezterm` → `wezterm cli spawn --cwd <realpath> -- /bin/zsh -lic
+  <inner>`; any other `TERM_PROGRAM` → `FELL_BACK terminal Terminal.app …` line + notice, then
+  Terminal.app. The final line keeps the `SPAWNED terminal <id>` shape, so consumers are
+  unaffected. Detection already treated any tty as `terminal`; this fixes the Open side.
+- `lib/spawn/labels.json` surface_toggle wording: "switch Claude Code (this terminal) ⇄ Claude
+  Desktop" (the binary toggle its consumers now use).
+- Consumers re-vendor with `door-kit vendor --kit spawn .` after this release.
+
 ## [1.17.6] — 2026-12-14
 
 ### Added
