@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.17.6] — 2026-12-14
+
+### Added
+- **`lab/linux-floor.md`** — the Task 8 Linux floor definition, MEASURED on lima VMs
+  (limactl 2.3.1, 2026-12-14): per-family minimal-install tables (Debian 12, Ubuntu 24.04,
+  Fedora 41, Arch, Alpine 3.21 — /bin/sh, bash, python3, curl/wget, sha256sum, git, package
+  manager, libc) with image/instance sizes, door-kit verdicts per family (Debian/Ubuntu/Fedora/
+  Arch SUPPORTED; Alpine SUPPORTED for POSIX-sh doors + the uv-musl route, REASON-ONLY for
+  bash≥4 features), the no-downloader discriminant (REASON, never SILENT), and the root-free
+  bootstrap sizes. Pilot verified on Debian 12 via claude-code-desktop-sync v2.2.3.
+
 ## [1.17.5] — 2026-12-14 — dependency floor: every door works or prints one reason (sh doors, kit fixes, floors declared)
 
 ### Added — every door at the dependency floor (floor rollout Task 7, run-to-completion)
