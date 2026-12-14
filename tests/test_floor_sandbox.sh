@@ -1,4 +1,5 @@
 #!/bin/bash
+# requires: bash>=4 (door: bin/rtc-ship.sh)
 # tests/test_floor_sandbox.sh — bin/floor-sandbox.sh, the portable floor-lab harness: runs a
 # step list (or ONE --probe command) at the base floor (fresh HOME, curated PATH, stdin=/dev/null,
 # DEVELOPER_DIR=/nonexistent on macOS / inside the floor VM on linux) and prints one verdict line

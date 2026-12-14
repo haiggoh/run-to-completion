@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
+# requires: bash>=4 (door: bin/rtc-ship.sh)
 # tests/test_python_floor_gate.sh — the python_floor / shell_floor gates in rtc-ship.sh.
+# (The bash>=4 marker covers the PLANTED floor-negative controls below: the `declare -A`
+# strings the gate must run under real bash 3.2 and turn RED. The file's own top level is
+# 3.2-safe — the constructs live inside probe fixtures.)
 #
 # A repo declares the interpreter floor its suite must also pass on in rtc-ship.json
 # ("python_floor": "3.9" / "shell_floor": "3.2", each with an optional <key>_test_cmd that

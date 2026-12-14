@@ -83,6 +83,22 @@ mkrepo "$TMP/g-pyfail" 'printf "1 failed, 548 passed in 80.00s\n"; exit 1' 3 0
 rc=$(gate "$TMP/g-pyfail")
 is "a failing pytest summary still fails" "fail" "$(verdict "$rc" "$rc")"
 
+# 2026-12-14 (obs 0241 follow-up): node --test prints its OWN summary vocabulary
+# (`ℹ tests/pass/fail`, never "passed/failed") — a GREEN node suite must not read as
+# "0 recognisable result lines" and fail the gate.
+mkrepo "$TMP/g-node" 'printf "✔ a\n✔ b\nℹ tests 2\nℹ pass 2\nℹ fail 0\n"' 2 0
+for i in 1 2; do : > "$TMP/g-node/tests/test_$i.mjs"; done
+( cd "$TMP/g-node" && git add -A && git -c user.email=t@t -c user.name=t commit -qm mjs )
+rc=$(gate "$TMP/g-node")
+is "node --test summary over 4 suite files (2 .mjs) passes" "pass" "$(verdict "$rc" "$rc")"
+
+mkrepo "$TMP/g-node0" 'printf "✔ a\n✔ b\n"' 2 0
+for i in 1 2; do : > "$TMP/g-node0/tests/test_$i.mjs"; done
+( cd "$TMP/g-node0" && git add -A && git -c user.email=t@t -c user.name=t commit -qm mjs )
+rc=$(gate "$TMP/g-node0")
+is "node output with NO summary vocabulary still FAILS (the guard can fire)" "fail" "$(verdict "$rc" "$rc")"
+has "  and the failure names 0 result lines" "$(cat "$TMP/g-node0/log/out")" "only 0 recognisable result line(s)"
+
 echo "== obs 0190: stale derived artefact fails the FAST version door =="
 mkrepo "$TMP/d-stale" '' 1 1
 rc=$(vgate "$TMP/d-stale")

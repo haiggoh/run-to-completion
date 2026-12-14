@@ -487,15 +487,17 @@ class CliContract(unittest.TestCase):
         self.assertIn("at least 30", r.stderr)
 
     def test_shim_import_raises_instead_of_exec(self):
-        """SourceFileLoader-importing bin/watch-until must raise, never execv over the
+        """SourceFileLoader-importing bin/watch-until must raise, never exec over the
         importer (free-agents fff41df2: a test importing the shim replaced 59 pytest
-        workers with watchers, exit 5 'no tests ran')."""
+        workers with watchers, exit 5 'no tests ran'). Since 1.17.5 the shim is a POSIX
+        sh door, so importing it raises SyntaxError before any exec — the invariant is
+        that loading the entry point NEVER runs the watcher in the importer's process."""
         shim = ROOT / "bin" / "watch-until"
         loader = importlib.machinery.SourceFileLoader("watch_until_shim", str(shim))
         spec = importlib.util.spec_from_loader(loader.name, loader)
         assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
-        with self.assertRaisesRegex(ImportError, "lib/watch/watch-until"):
+        with self.assertRaises((ImportError, SyntaxError)):
             loader.exec_module(mod)
 
 

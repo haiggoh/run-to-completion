@@ -530,6 +530,33 @@ untrusted folder stops at the trust prompt and never registers.
 
 Both commands support `--help`, and exit 2 on a usage error or an invalid override.
 
+## Requirements and floor
+
+Every user/agent-facing entry point (a **door**) runs on an untouched Mac — `/bin/sh`, bash 3.2,
+no python3 without the Command Line Tools (`/usr/bin/python3` is then only Apple's installer
+shim and is never executed) — and either **works** or prints **one** `needs <token>:` reason on
+stderr naming the dependency and its root-free route (CLT, or a private uv-fetched Python via
+the interactive door, no admin rights). The classifier (`bin/floor-sandbox.sh --probe`) has no
+fifth bucket, so nothing unclassified can read as WORKS.
+
+| door | needs | on the base floor (no CLT) | root-free route |
+|---|---|---|---|
+| `bin/rtc-ship.sh`, `bin/door-kit`, `bin/floor-sandbox.sh`, `bin/run-in-terminal` | bash | WORKS | — (pure bash 3.2) |
+| `bin/rtc-door <entry>` (routes `bin/rtc_changelog.py`, `bin/rtc_version_surface.py`, `bin/claude_launch_route.py`, `bin/claude_pre_trust.py`) | Python >= 3.9 | REASON `needs python:` | `xcode-select --install`, or one interactive run fetches a private Python via uv |
+| `bin/watch-until` | Python >= 3.9 | REASON `needs python:` | same |
+| `bin/launch-claude-session` | Python >= 3.10 (`X \| None` annotations) | REASON `needs python:` naming 3.10 | `xcode-select --install`, or uv-fetched Python 3.10+ |
+
+Full compatibility at the floor: **partial** — the four bash doors work outright; the Python
+doors need one Python >= their floor, which the interactive door fetches root-free (uv, pinned
+and checksum-verified) after one confirmation, remembered per session. Internals that need more
+carry a `# requires: … (door: …)` header in their first 5 lines (e.g.
+`bin/launch-claude-session.py` needs 3.10; the planted bash-4 probe controls in `tests/` and
+`lab/controls/assoc.sh` are exempt via the same marker). Floors are declared in `rtc-ship.json`
+(`python_floor` 3.9, `shell_floor` 3.2) and enforced by the ship gate: `python_floor_test_cmd`
+runs the door tests (`tests/test_doors.sh`), which assert a WORKS/REASON verdict per probe —
+never a skip. `bin/watch-until.provenance` no longer exists (removed in 1.17.0 when the watch
+kit moved to `lib/watch/`); the audit's "unlisted door" row for it is closed by that removal.
+
 ## Floor lab
 
 `bin/floor-sandbox.sh` runs installer step-lists (or one `--probe` command) inside a restricted

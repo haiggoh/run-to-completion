@@ -539,7 +539,7 @@ floor_python() {  # floor_python <ver> — print an interpreter whose major.mino
       echo "✖ RTC_PYTHON_FLOOR_BIN is set to '$bin' but it is not executable — fix the override or unset it" >&2
       return 2
     fi
-    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || got=""
+    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || :
     if [ "$got" != "$ver" ]; then
       echo "✖ RTC_PYTHON_FLOOR_BIN '$bin' is $got, python_floor is $ver — fix the override or unset it" >&2
       return 2
@@ -548,22 +548,22 @@ floor_python() {  # floor_python <ver> — print an interpreter whose major.mino
   fi
   if command -v uv >/dev/null 2>&1; then
     tried="$tried uv-python-find($ver)"
-    bin=$(uv python find "$ver" 2>/dev/null) || bin=""
+    bin=$(uv python find "$ver" 2>/dev/null) || :
     if [ -n "$bin" ] && [ -x "$bin" ]; then
-      got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || got=""
+      got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || :
       if [ "$got" = "$ver" ]; then printf '%s\n' "$bin"; return 0; fi
     fi
   fi
   bin=${RTC_FLOOR_SYSTEM_PYTHON:-/usr/bin/python3}
   tried="$tried $bin"
   if [ -x "$bin" ]; then
-    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || got=""
+    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || :
     if [ "$got" = "$ver" ]; then printf '%s\n' "$bin"; return 0; fi
   fi
-  bin=$(command -v "python$ver" 2>/dev/null) || bin=""
+  bin=$(command -v "python$ver" 2>/dev/null) || :
   if [ -n "$bin" ]; then
     tried="$tried python$ver"
-    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || got=""
+    got=$("$bin" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || :
     if [ "$got" = "$ver" ]; then printf '%s\n' "$bin"; return 0; fi
   fi
   echo "no interpreter found (tried:$tried); root-free install: uv python install $ver" >&2
@@ -579,7 +579,7 @@ floor_shell() {  # floor_shell <ver> — /bin/bash (or the RTC_SHELL_FLOOR_BIN o
       echo "✖ RTC_SHELL_FLOOR_BIN is set to '$bin' but it is not executable — fix the override or unset it" >&2
       return 2
     fi
-    got=$("$bin" -c 'echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null) || got=""
+    got=$("$bin" -c 'echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null) || :
     if [ "$got" != "$ver" ]; then
       echo "✖ RTC_SHELL_FLOOR_BIN '$bin' is bash $got, shell_floor is $ver — fix the override or unset it" >&2
       return 2
@@ -587,7 +587,7 @@ floor_shell() {  # floor_shell <ver> — /bin/bash (or the RTC_SHELL_FLOOR_BIN o
     printf '%s\n' "$bin"; return 0
   fi
   bin=/bin/bash
-  got=$("$bin" -c 'echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null) || got=""
+  got=$("$bin" -c 'echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null) || :
   if [ "$got" = "$ver" ]; then printf '%s\n' "$bin"; return 0; fi
   echo "no interpreter found (tried /bin/bash = bash ${got:-unknown}); shell_floor is $ver — set RTC_SHELL_FLOOR_BIN to a bash $ver" >&2
   return 1
@@ -741,7 +741,7 @@ floor_shim_cleanup() {  # the EXIT half of floor_gate's cleanup: a killed run mu
 
 resolve_top() {  # the repo root, or $PWD where there is NO git repo (see below)
   local base=${RTC_REPO_ROOT:-$PWD} t
-  t=$(git -C "$base" rev-parse --show-toplevel 2>/dev/null) || t=""
+  t=$(git -C "$base" rev-parse --show-toplevel 2>/dev/null) || :
   printf '%s\n' "${t:-$base}"
 }
 
@@ -1623,18 +1623,31 @@ gates() {
       # obs 0241: the verdict includes HOW MANY suites it executed — a test_cmd pipe bound to
       # its last segment once ran 1 of 14 suites for weeks with exit 0. Fail on zero result
       # lines, and on exactly 1 when the repo has more than one tests/test_* file.
+      # The result-line vocabulary covers pytest/shell summaries AND node --test's own
+      # (`ℹ tests/pass/fail`, `# tests/pass/fail`, `not ok`) — 2026-12-14: node --test prints
+      # `ℹ tests 2 / ℹ pass 2 / ℹ fail 0`, no "passed/failed", so a GREEN node suite read as
+      # "0 recognisable result lines" and failed. Escape hatch: a custom test_cmd whose runner
+      # prints none of these must print a recognisable summary line, or the guard reads 0.
       local n_suites n_res
       n_suites=$(find tests -maxdepth 1 -name 'test_*' 2>/dev/null | wc -l | tr -d ' '); n_suites=${n_suites:-0}
-      n_res=$(grep -cE 'passed|failed|ALL PASS|FAILED|FAILURES|no tests ran' "$d/main" 2>/dev/null || true)
+      n_res=$(grep -cE 'passed|failed|ALL PASS|FAILED|FAILURES|no tests ran|ℹ (tests|pass|fail) |# (tests|pass|fail) |^not ok ' "$d/main" 2>/dev/null || true)
       n_res=${n_res:-0}
       # One pytest summary ('N passed … in 1.23s') covers EVERY tests/test_*.py it collected, so
       # it accounts for all of them, not one suite (2026-12-12: wys 0.17.1 refused on 549 green).
-      local n_cov n_py n_pysum
+      local n_cov n_py n_pysum n_js n_nodsum
       n_cov=$n_res
       n_pysum=$(grep -cE '[0-9]+ (passed|failed)[^ ]*.* in [0-9]+(\.[0-9]+)?s' "$d/main" 2>/dev/null || true)
       if [ "${n_pysum:-0}" -gt 0 ]; then
         n_py=$(find tests -maxdepth 1 -name 'test_*.py' 2>/dev/null | wc -l | tr -d ' ')
-        n_cov=$(( n_res - n_pysum + ${n_py:-0} ))
+        n_cov=$(( n_cov - n_pysum + ${n_py:-0} ))
+      fi
+      # node --test likewise prints ONE summary block covering every test file it ran — account
+      # for it like the pytest summary, so `node --test tests/*.test.mjs` over several files is
+      # not read as "one suite".
+      n_nodsum=$(grep -cE '(ℹ|#) (tests|pass|fail) ' "$d/main" 2>/dev/null || true)
+      if [ "${n_nodsum:-0}" -gt 0 ]; then
+        n_js=$(find tests -maxdepth 1 \( -name 'test_*.mjs' -o -name 'test_*.js' -o -name 'test_*.cjs' \) 2>/dev/null | wc -l | tr -d ' ')
+        n_cov=$(( n_cov - n_nodsum + ${n_js:-0} ))
       fi
       # The count guard is about tests/test_* fan-out: a repo with no test files and a custom
       # test_cmd (harness repos, scratch fixtures) has nothing to count against.

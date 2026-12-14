@@ -1,5 +1,59 @@
 # Changelog
 
+## [1.17.5] — 2026-12-14 — dependency floor: every door works or prints one reason (sh doors, kit fixes, floors declared)
+
+### Added — every door at the dependency floor (floor rollout Task 7, run-to-completion)
+- **`bin/rtc-door`** — the generic POSIX sh door for this repo's Python entries:
+  `rtc-door [--min MAJOR.MINOR] <entry> [args...]` (args forwarded unparsed; the entry owns the
+  parser). `bin/watch-until` and `bin/launch-claude-session` are now sh doors at their public
+  names (the watch kit stays `lib/watch/watch-until`; the launcher body moved to
+  `bin/launch-claude-session.py`, sibling imports unchanged). At the base floor (no CLT) each
+  door prints ONE `needs python:` reason and exits 1 — the Apple installer shim at
+  `/usr/bin/python3` is never executed — and on a TTY offers the root-free private-Python fetch
+  once per session; a non-interactive door never downloads (stub-`curl` pinned in the tests).
+- **`tests/test_doors.sh`** — the door suite: every entry probed at the base floor (REASON with
+  a classifier token matched against `floor-sandbox.sh`'s own `REASON_RE`) and at CLT (WORKS),
+  plus via-absolute-symlink / bare-relative-symlink / broken-install probes and the four
+  already-working bash doors declared WORKS. 44 assertions, never a skip. Declared as
+  `python_floor_test_cmd`; `python_floor: "3.9"` added to `rtc-ship.json` (`shell_floor` 3.2 was
+  already declared and keeps running the full suite).
+
+### Fixed — the door kit source (`lib/door/door.sh`, `door-uv.sh`)
+- **`door_chase` / `door_root`** — the hardened symlink chase is now ONE shared implementation in
+  the kit (readlink when present, else a pure-builtin `ls -l` parse, hop cap 10, bare-relative
+  targets joined to the LINK's own directory), and `door_root` guards BOTH kit files, printing
+  ONE `needs door-kit:` reason on a broken/half install instead of sourcing a half-kit and
+  crashing. Every vendored copy drift-gates to this via `door-kit.json`.
+- **`door_once`** — the marker now records its write epoch; a marker older than
+  `DOOR_ONCE_TTL` (default 14400 s) or an empty one (the pre-fix shape) is stale and the notice
+  reprints, so a recycled `$PPID`'s leftover marker can no longer silence a live session.
+- **Classifier tokens on EVERY failure line** — `door_need_python`, `door_need_uv` (including the
+  TTY-gated refusal) and `bin/door-kit` now all print `needs <token>:` first, so a refusal
+  classifies REASON, never CRASH.
+- **obs 0241 follow-up in `bin/rtc-ship.sh`** — the `find tests …` fan-out guard's result-line
+  vocabulary now includes `node --test`'s own summary (`ℹ/# tests|pass|fail`, `not ok`), which
+  prints no "passed/failed"; a green node suite over `tests/test_*.mjs` no longer fails as
+  "0 recognisable result lines". One `node --test` summary is accounted like the pytest one
+  (covers every file it ran). Mutation RED: removing the vocabulary turns the node case red.
+- **9 SILENT-STDERR hits in `bin/rtc-ship.sh`** (the floor-interpreter version probes) now use the
+  exempted `|| :` form — the assignment already yields empty on failure, and the caller still
+  prints the full `tried:` list with the root-free route.
+- **`# requires:` headers** on the 4 files with bash-4 constructs: `bin/launch-claude-session.py`
+  (`python>=3.10`, door `bin/launch-claude-session`) and the three planted floor-negative
+  controls (`lab/controls/assoc.sh`, `tests/test_floor_sandbox.sh`, `tests/test_python_floor_gate.sh`,
+  door `bin/floor-sandbox.sh` / `bin/rtc-ship.sh`).
+
+### Tests
+- `tests/test_doors.sh` 44 passed (RED first: the pre-fix Python doors probed CRASH —
+  `xcrun: error: missing DEVELOPER_DIR path`, the installer shim ran); mutation removing the
+  door's floor check turns 11 probes red, restored green.
+- `tests/test_door_kit.sh` 221 passed (new `door_chase`/`door_root`/`door_once`-TTL cases under
+  bash, /bin/sh and dash; half-kit guard; symlink cycle terminates).
+- `tests/test_gate_suite_count_and_derived_0241_0190.sh` 19 passed (2 new node cases).
+- `tests/test_watch_until.py` 54 passed with the other pytest files (the shim-import guard now
+  accepts that the sh door raises on import — the invariant "importing the entry never execs"
+  holds).
+
 ## [1.17.4] — 2026-12-14 — --stall/--file-regex: honest clock comment and a discriminating reset control
 
 ### Fixed

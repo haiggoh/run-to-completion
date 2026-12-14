@@ -1,0 +1,145 @@
+#!/bin/sh
+# rtc-door — the generic POSIX sh door for run-to-completion's Python entries (lib/door kit;
+# README "Requirements and floor" lists the doors). The real entries stay where they are
+# (bin/rtc_changelog.py, bin/rtc_version_surface.py, bin/claude_launch_route.py,
+# bin/claude_pre_trust.py, lib/watch/watch-until, ...); this wrapper puts the floor check in
+# front of them: /bin/sh + bash 3.2 safe, and never executes python3 without the Command Line
+# Tools (/usr/bin/python3 is then only Apple's installer shim, which must never be run).
+#
+# Usage:  rtc-door [--min MAJOR.MINOR] <entry> [args...]
+#   <entry>       the real Python entry, relative to the repo root or absolute
+#   --min VER    the Python floor for this entry (default 3.9); use 3.10 for entries that
+#                 need a newer interpreter (see their `# requires:` header)
+#   args         forwarded UNPARSED to the entry (shim contract): the entry owns the parser,
+#                 so its --help prints its own usage and a bad flag exits 2 from it.
+#
+# Non-interactive (stdin not a TTY): missing Python -> ONE `needs python:` reason on stderr,
+# exit 1; nothing is ever downloaded. Interactive CLI: on a TTY it offers the root-free uv
+# fetch ONCE per session, then re-execs the entry with that interpreter first on PATH.
+# shellcheck shell=sh
+set -u
+
+usage() {
+  cat <<'EOF'
+Usage: rtc-door [--min MAJOR.MINOR] <entry> [args...]
+
+The generic door wrapper for run-to-completion's Python entry points (lib/door kit).
+  --min VER     the Python floor for this entry (default 3.9)
+  <entry>       the real Python entry, relative to the repo root or absolute
+  [args...]     forwarded unparsed to the entry
+  -h, --help    this usage; after the entry it is forwarded to the entry
+EOF
+}
+
+# shellcheck disable=SC2034  # read by the sourced door.sh, not by this file
+DOOR_PROG=run-to-completion
+# shellcheck disable=SC2034
+DOOR_INTERACTIVE="run-to-completion (run once on a terminal to fetch a private Python, no admin rights)"
+
+MIN=3.9
+case ${1:-} in
+  --min)
+    if [ $# -lt 2 ]; then printf '%s\n' "run-to-completion: --min needs a version (e.g. 3.9)" >&2; exit 2; fi
+    MIN=$2; shift 2 ;;
+  -h|--help) usage; exit 0 ;;
+  --*) usage >&2; exit 2 ;;
+esac
+ENTRY=${1:-}
+[ -n "$ENTRY" ] || { usage >&2; exit 2; }
+shift
+
+# Bootstrap: the kit cannot be sourced before its own path is known, so chase $0 minimally
+# here just to FIND lib/door/door.sh; once sourced, the kit's own door_root/door_chase
+# (readlink -> ls -l fallback, hop-capped, bare-relative targets joined to the link's own
+# dir) re-derives the root authoritatively and guards BOTH kit files. A broken install
+# prints ONE `needs door-kit:` reason, never the raw source crash.
+SELF=$0
+_hops=0
+while [ -L "$SELF" ] && [ "$_hops" -lt 10 ]; do
+  _hops=$((_hops+1))
+  case $SELF in */*) _dir=${SELF%/*} ;; *) _dir=. ;; esac
+  if command -v readlink >/dev/null 2>&1; then
+    LINK=$(readlink "$SELF" 2>/dev/null) || break
+  else
+    _lsout=$(ls -l "$SELF" 2>/dev/null) || break
+    case $_lsout in *" -> "*) LINK=${_lsout##* -> } ;; *) break ;; esac
+  fi
+  case $LINK in /*) SELF=$LINK ;; *) SELF=$_dir/$LINK ;; esac
+done
+case $SELF in */*) SELF_DIR=${SELF%/*} ;; *) SELF_DIR=. ;; esac
+BOOT=
+if _b=$(cd "$SELF_DIR/.." 2>/dev/null && pwd); then BOOT=$_b; fi
+if [ -z "$BOOT" ] || [ ! -f "$BOOT/lib/door/door.sh" ] || [ ! -f "$BOOT/lib/door/door-uv.sh" ]; then
+  printf '%s\n' "run-to-completion: needs door-kit: ${BOOT:-$SELF_DIR}/lib/door is missing or incomplete (install or symlink broken); reinstall the plugin, or run the door from the repo checkout" >&2
+  exit 1
+fi
+# shellcheck disable=SC1091  # sourced at runtime from the resolved repo root
+. "$BOOT/lib/door/door.sh"
+# shellcheck disable=SC1091  # door_need_uv + DOOR_UV_VERSION for the private-uv route
+. "$BOOT/lib/door/door-uv.sh"
+ROOT=$(door_root "$0") || exit 1
+
+case $ENTRY in
+  /*) ;;
+  *) ENTRY=$ROOT/$ENTRY ;;
+esac
+if [ ! -f "$ENTRY" ]; then
+  printf '%s\n' "run-to-completion: needs entry: $ENTRY is missing (install or symlink broken); reinstall the plugin, or run it from the repo checkout" >&2
+  exit 2
+fi
+
+out=$(door_need_python "$MIN" 2>&1); rc=$?
+py=
+case $rc in
+  0) py=$out ;;
+  2) printf '%s\n' "$out" >&2; exit 2 ;;  # DOOR_PYTHON set-but-invalid: fail loudly
+  *) reason=$out ;;
+esac
+
+# A private uv-fetched Python from an earlier interactive run is reused without asking again
+# (uv python find never downloads); PATH and CLT Python still win.
+if [ -z "$py" ]; then
+  # shellcheck disable=SC2034  # ${HOME:-} — under set -u an unset HOME must not crash here
+  _rtc_uv=${DOOR_HOME:-${HOME:-}/.local/share/door-kit}/uv-$DOOR_UV_VERSION/uv
+  if [ -x "$_rtc_uv" ] && _rtc_py=$("$_rtc_uv" python find "$MIN" 2>/dev/null); then
+    py=$_rtc_py
+  fi
+fi
+
+if [ -z "$py" ] && door_is_tty; then
+  MARK="${TMPDIR:-/tmp}/door-once-${DOOR_SESSION:-$PPID}/uv-offer"
+  if [ ! -e "$MARK" ]; then
+    printf '%s\n' "run-to-completion: needs Python >= $MIN. Fetch a private Python via uv (~20 MB, no admin rights)? [y/N]" >&2
+    read -r ans || ans=
+    mkdir -p "$(dirname "$MARK")" 2>/dev/null
+    : > "$MARK" 2>/dev/null
+    case $ans in
+      [yY]|[yY][eE][sS])
+        # Only stdout is captured: fd 2 stays the terminal, so door_need_uv's door_is_tty
+        # check still sees a real tty inside $(...) — and on failure its ONE reason goes
+        # straight to the user's stderr.
+        if uv=$(DOOR_ALLOW_INSTALL=1 door_need_uv); then
+          "$uv" python install "$MIN" >/dev/null 2>&1 || true
+          # stdout only: a stderr warning from uv must not pollute the python path
+          if py_out=$("$uv" python find "$MIN" 2>/dev/null); then
+            py=$py_out
+          else
+            # exit here: falling through would stack a second, generic reason on stderr
+            printf '%s\n' "run-to-completion: needs python: uv is installed but 'uv python find $MIN' found no Python $MIN — run 'uv python install $MIN' once on a terminal" >&2
+            exit 1
+          fi
+        fi ;;
+    esac
+  fi
+fi
+
+if [ -z "$py" ]; then
+  printf '%s\n' "$reason" >&2
+  exit 1
+fi
+
+case $py in
+  */*) PYDIR=${py%/*} ;;
+  *)   PYDIR=. ;;
+esac
+door_exec "$PYDIR" "$py" "$ENTRY" "$@"

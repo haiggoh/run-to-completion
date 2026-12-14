@@ -63,6 +63,19 @@ cat > "$SNIPS/exec.sh" <<'EOF'
 . "$KIT/door.sh"
 door_exec "$EXEC_DIR" probe one-arg
 EOF
+cat > "$SNIPS/chase.sh" <<'EOF'
+. "$KIT/door.sh"
+door_chase "$1"
+EOF
+cat > "$SNIPS/root.sh" <<'EOF'
+. "$KIT/door.sh"
+DOOR_PROG=testdoor
+door_root "$1"
+EOF
+cat > "$SNIPS/once_ttl.sh" <<'EOF'
+. "$KIT/door.sh"
+door_once "$1" "$2"
+EOF
 cat > "$SNIPS/need_uv.sh" <<'EOF'
 . "$KIT/door.sh"
 . "$KIT/door-uv.sh"
@@ -113,7 +126,8 @@ for sh in $SHELLS; do
     "$sh" "$SNIPS/need_python.sh" </dev/null >"$S/out" 2>"$S/err"
   is "  [$sh] exits 1 (nothing usable)" "1" "$?"
   is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
-  has "  [$sh] reason names the need" "$(cat "$S/err")" "needs Python >= 3.9"
+  has "  [$sh] reason carries the classifier token" "$(cat "$S/err")" "needs python:"
+  has "  [$sh] reason names the need" "$(cat "$S/err")" "Python >= 3.9"
   has "  [$sh] reason names the root-free route" "$(cat "$S/err")" "xcode-select --install"
   is "  [$sh] the shim was NEVER run (no installer dialog)" "" "$([ -e "$S/ran" ] && echo ran)"
 done
@@ -135,7 +149,8 @@ for sh in $SHELLS; do
     "$sh" "$SNIPS/need_python.sh" </dev/null >"$S/out" 2>"$S/err"
   is "  [$sh] exits 1 (3.8 < 3.9)" "1" "$?"
   is "  [$sh] exactly ONE reason line" "1" "$(nlines "$S/err")"
-  has "  [$sh] reason names the need" "$(cat "$S/err")" "needs Python >= 3.9"
+  has "  [$sh] reason carries the classifier token" "$(cat "$S/err")" "needs python:"
+  has "  [$sh] reason names the need" "$(cat "$S/err")" "Python >= 3.9"
 done
 
 echo "== door_need_python: a good DOOR_PYTHON override wins without touching xcode-select =="
@@ -186,6 +201,59 @@ for sh in $SHELLS; do
   EXEC_DIR="$S/dir" "$sh" "$SNIPS/exec.sh" </dev/null >"$S/out" 2>"$S/err"
   is "  [$sh] exits 0 (DIR was first on the child's PATH)" "0" "$?"
   is "  [$sh] the child got its argument" "one-arg" "$(cat "$S/out")"
+done
+
+# ------------------------------------------------- door_chase / door_root / once TTL -------
+echo "== door_chase + door_root: the SHARED hardened chase and kit guard (one implementation, every door) =="
+S="$TMP/c12"; mkdir -p "$S/repo/lib/door" "$S/repo/bin" "$S/linkdir"
+cp "$KIT/door.sh" "$KIT/door-uv.sh" "$S/repo/lib/door/"
+printf '#!/bin/sh\n' > "$S/repo/bin/entry"; chmod +x "$S/repo/bin/entry"
+ln -s "$S/repo/bin/entry" "$S/linkdir/abs"
+REL=$(python3 -c 'import os,sys;print(os.path.relpath(sys.argv[1],sys.argv[2]))' "$S/repo/bin/entry" "$S/linkdir")
+ln -s "$REL" "$S/linkdir/rel"
+for sh in $SHELLS; do
+  is "  [$sh] door_chase resolves an ABSOLUTE symlink" "$S/repo/bin/entry" \
+     "$(PATH=/usr/bin:/bin "$sh" "$SNIPS/chase.sh" "$S/linkdir/abs")"
+  chase_out=$(PATH=/usr/bin:/bin "$sh" "$SNIPS/chase.sh" "$S/linkdir/rel")
+  chase_norm=$(cd "$(dirname "$chase_out")" 2>/dev/null && pwd)/$(basename "$chase_out")
+  is "  [$sh] door_chase joins a BARE-RELATIVE target to the LINK's own dir (resolves to the entry)" \
+     "$S/repo/bin/entry" "$chase_norm"
+  is "  [$sh] door_chase works with NO readlink on PATH (ls -l fallback)" "$S/repo/bin/entry" \
+     "$(PATH=/bin "$sh" "$SNIPS/chase.sh" "$S/linkdir/abs")"
+  is "  [$sh] door_root prints the repo root through the symlink" "$S/repo" \
+     "$(PATH=/usr/bin:/bin "$sh" "$SNIPS/root.sh" "$S/linkdir/abs")"
+done
+ln -s "$S/linkdir/cyc-b" "$S/linkdir/cyc-a"; ln -s "$S/linkdir/cyc-a" "$S/linkdir/cyc-b"
+for sh in $SHELLS; do
+  PATH=/usr/bin:/bin timeout 10 "$sh" "$SNIPS/chase.sh" "$S/linkdir/cyc-a" >/dev/null 2>&1; rc=$?
+  is "  [$sh] symlink cycle TERMINATES (hop cap), rc 0" "0" "$rc"
+done
+S2="$TMP/c13"; mkdir -p "$S2/repo/lib/door" "$S2/repo/bin"
+cp "$KIT/door.sh" "$S2/repo/lib/door/"   # door-uv.sh deliberately absent: a half-kit
+printf '#!/bin/sh\n' > "$S2/repo/bin/entry"; chmod +x "$S2/repo/bin/entry"
+for sh in $SHELLS; do
+  PATH=/usr/bin:/bin "$sh" "$SNIPS/root.sh" "$S2/repo/bin/entry" >"$S/out" 2>"$S/err"; rc=$?
+  is "  [$sh] half-kit (door-uv.sh missing): exits 1" "1" "$rc"
+  is "  [$sh] half-kit: exactly ONE reason line" "1" "$(nlines "$S/err")"
+  has "  [$sh] half-kit: reason carries the classifier token" "$(cat "$S/err")" "needs door-kit:"
+  is "  [$sh] half-kit: stdout empty (no half-sourced kit)" "" "$(cat "$S/out")"
+done
+
+echo "== door_once: fresh marker silences; a STALE (old-epoch / recycled-PPID) or EMPTY marker reprints =="
+S="$TMP/c14"; mkdir -p "$S/t"
+now=$(date +%s); old=$((now - 99999))
+for sh in $SHELLS; do
+  sess="dk-ttl-$$_${sh##*/}"
+  mkdir -p "$S/t/door-once-$sess"
+  printf '%s\n' "$now" > "$S/t/door-once-$sess/fresh"
+  printf '%s\n' "$old" > "$S/t/door-once-$sess/stale"
+  : > "$S/t/door-once-$sess/empty"
+  out=$(TMPDIR="$S/t" DOOR_SESSION="$sess" DOOR_ONCE_TTL=14400 "$sh" "$SNIPS/once_ttl.sh" fresh "fresh-msg" 2>&1)
+  is "  [$sh] fresh marker: silent" "" "$out"
+  out=$(TMPDIR="$S/t" DOOR_SESSION="$sess" DOOR_ONCE_TTL=14400 "$sh" "$SNIPS/once_ttl.sh" stale "stale-msg" 2>&1)
+  is "  [$sh] stale marker (recycled \$PPID): REPRINTS" "stale-msg" "$out"
+  out=$(TMPDIR="$S/t" DOOR_SESSION="$sess" DOOR_ONCE_TTL=14400 "$sh" "$SNIPS/once_ttl.sh" empty "empty-msg" 2>&1)
+  is "  [$sh] empty marker (pre-fix shape): REPRINTS" "empty-msg" "$out"
 done
 
 # ------------------------------------------------------------- door_need_uv -----------------

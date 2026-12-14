@@ -51,7 +51,7 @@ sum_of() {  # sum_of <file> — print the file's sha256 hex; exit 2 with a reaso
   elif command -v sha256sum >/dev/null 2>&1; then
     _dk_sum=$(sha256sum "$1") || return 1
   else
-    printf '%s\n' "door-kit: needs shasum or sha256sum on PATH to read or record checksums" >&2
+    printf '%s\n' "door-kit: needs shasum or sha256sum: neither is on PATH, so checksums cannot be read or recorded — install one and retry" >&2
     exit 2
   fi
   printf '%s\n' "${_dk_sum%%[!0-9a-f]*}"

@@ -1,13 +1,97 @@
-#!/usr/bin/env python3
-"""bin/watch-until — runs the watch kit, lib/watch/watch-until (edit the kit, never this shim).
+#!/bin/sh
+# watch-until — POSIX sh door for the watch kit lib/watch/watch-until (lib/door kit; README
+# "Requirements and floor" lists the doors). Other repos vendor the kit with
+# `door-kit vendor --kit watch <repo>`; `--help` is the kit's. This wrapper only adds the
+# floor check: /bin/sh + bash 3.2 safe, and never executes the Apple installer shim at
+# /usr/bin/python3 — on a bare Mac it prints ONE `needs python:` reason and exits 1.
+#
+# Usage:  watch-until <predicate> [args]   (all args forwarded UNPARSED to the kit: the kit
+#         owns the parser, so --help prints its own usage and a bad flag exits 2 from it)
+# shellcheck shell=sh
+set -u
 
-Other repos vendor the kit with `door-kit vendor --kit watch <repo>`; `--help` is the kit's.
-"""
-import os
-import sys
+# shellcheck disable=SC2034  # read by the sourced door.sh, not by this file
+DOOR_PROG=watch-until
+# shellcheck disable=SC2034
+DOOR_INTERACTIVE="watch-until (run once on a terminal to fetch a private Python, no admin rights)"
 
-KIT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "watch", "watch-until")
-if __name__ != "__main__":
-    # Imported (e.g. a test's SourceFileLoader): execv would replace the importer's process.
-    raise ImportError(f"bin/watch-until is a shim; import the kit instead: {os.path.realpath(KIT)}")
-os.execv(sys.executable, [sys.executable, KIT, *sys.argv[1:]])
+# Bootstrap chase (the kit's door_root re-derives the root authoritatively once sourced).
+SELF=$0
+_hops=0
+while [ -L "$SELF" ] && [ "$_hops" -lt 10 ]; do
+  _hops=$((_hops+1))
+  case $SELF in */*) _dir=${SELF%/*} ;; *) _dir=. ;; esac
+  if command -v readlink >/dev/null 2>&1; then
+    LINK=$(readlink "$SELF" 2>/dev/null) || break
+  else
+    _lsout=$(ls -l "$SELF" 2>/dev/null) || break
+    case $_lsout in *" -> "*) LINK=${_lsout##* -> } ;; *) break ;; esac
+  fi
+  case $LINK in /*) SELF=$LINK ;; *) SELF=$_dir/$LINK ;; esac
+done
+case $SELF in */*) SELF_DIR=${SELF%/*} ;; *) SELF_DIR=. ;; esac
+BOOT=
+if _b=$(cd "$SELF_DIR/.." 2>/dev/null && pwd); then BOOT=$_b; fi
+if [ -z "$BOOT" ] || [ ! -f "$BOOT/lib/door/door.sh" ] || [ ! -f "$BOOT/lib/door/door-uv.sh" ]; then
+  printf '%s\n' "watch-until: needs door-kit: ${BOOT:-$SELF_DIR}/lib/door is missing or incomplete (install or symlink broken); reinstall the plugin, or run it from the repo checkout" >&2
+  exit 1
+fi
+# shellcheck disable=SC1091  # sourced at runtime from the resolved repo root
+. "$BOOT/lib/door/door.sh"
+# shellcheck disable=SC1091
+. "$BOOT/lib/door/door-uv.sh"
+ROOT=$(door_root "$0") || exit 1
+
+ENTRY=$ROOT/lib/watch/watch-until
+if [ ! -f "$ENTRY" ]; then
+  printf '%s\n' "watch-until: needs entry: $ENTRY is missing (install or symlink broken)" >&2
+  exit 2
+fi
+
+out=$(door_need_python 3.9 2>&1); rc=$?
+py=
+case $rc in
+  0) py=$out ;;
+  2) printf '%s\n' "$out" >&2; exit 2 ;;
+  *) reason=$out ;;
+esac
+
+if [ -z "$py" ]; then
+  _wu_uv=${DOOR_HOME:-${HOME:-}/.local/share/door-kit}/uv-$DOOR_UV_VERSION/uv
+  if [ -x "$_wu_uv" ] && _wu_py=$("$_wu_uv" python find 3.9 2>/dev/null); then
+    py=$_wu_py
+  fi
+fi
+
+if [ -z "$py" ] && door_is_tty; then
+  MARK="${TMPDIR:-/tmp}/door-once-${DOOR_SESSION:-$PPID}/uv-offer"
+  if [ ! -e "$MARK" ]; then
+    printf '%s\n' "watch-until: needs Python >= 3.9. Fetch a private Python via uv (~20 MB, no admin rights)? [y/N]" >&2
+    read -r ans || ans=
+    mkdir -p "$(dirname "$MARK")" 2>/dev/null
+    : > "$MARK" 2>/dev/null
+    case $ans in
+      [yY]|[yY][eE][sS])
+        if uv=$(DOOR_ALLOW_INSTALL=1 door_need_uv); then
+          "$uv" python install 3.9 >/dev/null 2>&1 || true
+          if py_out=$("$uv" python find 3.9 2>/dev/null); then
+            py=$py_out
+          else
+            printf '%s\n' "watch-until: needs python: uv is installed but 'uv python find 3.9' found no Python 3.9 — run 'uv python install 3.9' once on a terminal" >&2
+            exit 1
+          fi
+        fi ;;
+    esac
+  fi
+fi
+
+if [ -z "$py" ]; then
+  printf '%s\n' "$reason" >&2
+  exit 1
+fi
+
+case $py in
+  */*) PYDIR=${py%/*} ;;
+  *)   PYDIR=. ;;
+esac
+door_exec "$PYDIR" "$py" "$ENTRY" "$@"
