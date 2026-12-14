@@ -131,6 +131,23 @@ has "  sink command is the AppleScript handed to osascript" "$(sink_field o3 com
 run_env o4 "" -- open --surface auto --cwd "$W" --title t1 -- echo hi
 is "none env: auto behaves as terminal" "SPAWNED terminal sink" "$(lastline o4)"
 
+echo "== 2026-12-14: spawn in the parent's OWN terminal app (TERM_PROGRAM mapping) =="
+run_env t1 "TERM_PROGRAM=iTerm.app" -- open --surface auto --cwd "$W" --title t -- claude -p
+is "iTerm.app: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline t1)"
+is "  sink surface=terminal" "terminal" "$(sink_field t1 surface)"
+has "  iTerm2 AppleScript" "$(sink_field t1 command)" 'tell application "iTerm2"'
+has "  write text carries the inner command" "$(sink_field t1 command)" 'write text "'
+run_env t2 "TERM_PROGRAM=WezTerm" -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "WezTerm: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline t2)"
+has "  wezterm cli spawn with --cwd" "$(sink_field t2 command)" 'wezterm cli spawn --cwd'
+run_env t3 "TERM_PROGRAM=Ghostty" -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "unknown TERM_PROGRAM: FELL_BACK first" "FELL_BACK terminal Terminal.app TERM_PROGRAM-Ghostty-not-scriptable" "$(line1 t3)"
+is "  final: SPAWNED terminal sink (Terminal.app fallback)" "SPAWNED terminal sink" "$(lastline t3)"
+has "  fallback uses Terminal.app" "$(sink_field t3 command)" 'tell application "Terminal"'
+run_env t4 "TERM_PROGRAM=Apple_Terminal" -- open --surface terminal --cwd "$W" --title t -- echo hi
+has "Apple_Terminal path unchanged (Terminal.app do script)" "$(sink_field t4 command)" 'tell application "Terminal"'
+has "  do script" "$(sink_field t4 command)" 'do script "'
+
 echo "== cwd with space/quote/unicode: realpath + command round-trip (RF 1) =="
 WEIRD="/tmp/a b'c/ü"; mkdir -p "$WEIRD"
 is "fixture: /tmp realpath is /private/tmp" "/private/tmp/a b'c/ü" "$(cd -P "$WEIRD" && pwd)"
@@ -284,7 +301,7 @@ import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 want = {
  "surface_line": "Opens in: {current}",
- "surface_toggle": "Opens in: {current}  ·  {key} = switch Terminal/Herdr ⇄ Claude Desktop",
+ "surface_toggle": "Opens in: {current}  ·  {key} = switch Claude Code (this terminal) ⇄ Claude Desktop",
  "needs_broker": "Claude Desktop needs the free-agents broker entry (plan v2 Increment 2) — not set up yet",
  "model_names_toggle": "Model names: {current}  ·  {key} = switch real ⇄ spoofed (Claude-compatible)",
 }
