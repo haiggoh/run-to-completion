@@ -80,6 +80,10 @@
 #                   A repo with lib/door/door-kit.json (a vendored door kit) gets a
 #                   "door-kit check" gate after the suite gates: bin/door-kit check . must pass,
 #                   so a hand-edit to a vendored copy fails the ship. No door-kit.json = no gate.
+#                   PATH: the gates run with the CALLING shell's PATH (a floor gate prepends only
+#                   its interpreter shim) — your repo's floor/gate tools must resolve from it; a
+#                   bare login shell fails a floor gate with "command not found". Export the
+#                   missing bin dir first; --test-only proves the suite before a real ship.
 #                   Ship policy (design 2026-12-07), also legal in the user-level defaults template:
 #                   "release_mode": branch-backup|dev-push|pre-release|full-ship (default full-ship),
 #                   "release_marks": tags-and-releases|tags|none (default tags-and-releases),

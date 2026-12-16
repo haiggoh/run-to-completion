@@ -136,7 +136,7 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "0554ab3a864f3ec6d2c6f25d8f7b0a8c9d128ab2939e73b97c443f2295174ddf",
+    ".claude-plugin/plugin.json": "7ed460482b5df35cb44f73bf01670eceeed4bb9dc7f97e5bb3dbe51df566026c",
     "hooks/check-tag-visibility.py": "15fcb5fffbcf5563643edfa8b2f41c8f00006e2dd5a8960d3aa909ac1e39b6e3",
     "hooks/hooks.json": "c8934e1793d3f85e66ef7a45ccdc645f551421bd75384c2b33b28e723baf4588",
     "hooks/nudge.sh": "c802bbe1b1578eb7d9be2bca2d3b95d554c8caf52763a413a6a5b711752744db",
@@ -144,7 +144,7 @@
     "lib/door/door.sh": "11f8493f8c33e60a82f6886a9a57885e3661be9e1bf2ea4a1c807af9f4f05713",
     "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
     "scripts/door-kit": "b64c9b914e2761d1b6ac5f36f67fa3ad8006636b2a28d4fefd5bcb0b7ebb189c",
-    "scripts/rtc-ship.sh": "986f3c37798c45b68d341d0ce85e304b3a0b5e91b22e7f339cdb9d4e8f6a9d35",
+    "scripts/rtc-ship.sh": "87d5c58400a72cec2552a035815ab0503ecb4f54544bab91ac6f6055d679bfe1",
     "scripts/rtc_changelog.py": "cefc33d4de49e0df15941642076f59fb3b2097896737e57acce495ce3e78181b",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
     "scripts/watch-until": "cde4a2d85b8527493ce0b7feab36fd1e75609e1aedb29a888bb99721bffac2ec",
@@ -153,13 +153,13 @@
     "skills/execute-unattended/SKILL.md": "0f626ce5184cb806e989508e17281e96725601c9e8a569aaca195b73d744ceeb",
     "skills/run-to-completion/SKILL.md": "51753ca3d9b8584182462be1c0c815904418d90442b698e4624b634f3fbdc3a9",
     "skills/ship-config/SKILL.md": "03504639efdfaf9bdb9c4baceb594e446c7b20e13cb1a225b6d4af55656c1e72",
-    "skills/ship/SKILL.md": "4ac2cb3306ed88b6bd7519d87037f619a4031bff274a17a6b2714589cc4c2d36",
+    "skills/ship/SKILL.md": "4414439a6c0fe18ece67bc07d2a6f9d1d2bb15e504e2044b3ebe76dac1d29e91",
     "skills/terminal-handoff/SKILL.md": "2fd225b0c4ae1aee0ea5d931caf858a6d37a1378da44fe0b0432f5db5fd016ad",
     "skills/triage-for-autonomy/SKILL.md": "ad8acd73bfe3018711658bbb9f710e253b41011ef654ba0b376c36315ea77790",
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "ee076c4be2fb371a1ae7f5f498cda25ed137ebae",
+  "source_commit": "557ac2c2ac560ad29af23a949dffffc4bde95e50",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }
