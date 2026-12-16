@@ -93,7 +93,10 @@ def _runs_script(p: Proc) -> bool:
 def _is_direct(p: Proc) -> bool:
     if _runs_script(p):
         return False
-    return _base(p['comm']) in SHELLS or '.app/Contents/MacOS/' in p['comm']
+    # Anything inside an app bundle is the app itself (Terminal's main binary, Claude Desktop's
+    # Contents/Helpers/disclaimer wrapper around every Code-tab process), never a replayable
+    # CLI launcher: K10 dogfood 2026-12-15 learned Desktop's wrapper and broke later launches.
+    return _base(p['comm']) in SHELLS or '.app/Contents/' in p['comm']
 
 
 def lane_of(env: dict[str, str]) -> str:
@@ -115,6 +118,8 @@ def launcher_words(args: list[str]) -> list[str] | None:
     for a in args:
         if a.startswith('-'):
             break
+        if '.app/Contents/' in a:        # an app bundle is not a launcher (also guards a
+            return None                  # launch-route.json learned before this fix)
         if _existing_file(a):            # a real script path is not a secret, whatever its length
             words.append(a)
             continue

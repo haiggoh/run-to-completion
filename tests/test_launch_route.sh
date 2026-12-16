@@ -77,6 +77,12 @@ python3 "$BIN" --detect > "$TMP/live.out" 2>&1; r=$?; rr=0; [ "$r" = 0 ] && grep
 check $rr "--detect exits 0 with a kind= line"
 
 echo "== cli hygiene =="
+echo "== Claude Desktop's app-bundle wrapper is never a launcher (K10 dogfood 2026-12-15) =="
+DISC='{"pid":34,"comm":"/Applications/Claude.app/Contents/Helpers/disclaimer","args":["/Applications/Claude.app/Contents/Helpers/disclaimer","--","claude"]}'
+fx desk "{\"ancestry\":[$SH,$CL,$DISC,$LOGIN],\"env\":$CREDS,\"logged_in_clean\":false}"; cls desk
+r=0; has desk 'kind=env' && has desk 'launcher=-' || r=1; check $r "Desktop's .app/Contents/Helpers wrapper => env, not a replayable wrapper"
+r=0; python3 -c "import sys; sys.path.insert(0, '$(dirname "$BIN")'); import claude_launch_route as lr; sys.exit(lr.launcher_words(['/Applications/Claude.app/Contents/Helpers/disclaimer']) is not None)" || r=1
+check $r "a learned launcher inside an .app bundle is refused on replay (poisoned launch-route.json)"
 python3 "$BIN" --help > "$TMP/h.out" 2>&1; r=$?; [ "$r" = 0 ] && grep -q 'claude_launch_route' "$TMP/h.out"; check $? "--help exits 0 with usage"
 python3 "$BIN" --bogus > /dev/null 2> "$TMP/b.err"; r=$?; rr=0; [ "$r" = 2 ] && grep -q -- '--bogus' "$TMP/b.err" || rr=1; check $rr "unknown flag exits 2 naming it"
 
