@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.8] — 2026-12-16 — fix: Claude Desktop's wrapper is never learned as a launcher
+
+### Fixed — `launch-claude-session` learned Claude Desktop's wrapper as a launcher (K10 dogfood 2026-12-15)
+- Every Claude Desktop Code-tab process runs under `Claude.app/Contents/Helpers/disclaimer`. The route
+  learner saw it as claude's parent, recorded it as a replayable wrapper in `launch-route.json`, and later
+  `--route auto` launches (e.g. from a Herdr tab) replayed it and exited 127.
+- `bin/claude_launch_route.py`: any process inside an `.app/Contents/` bundle counts as the app itself,
+  never a launcher, so Desktop now classifies as `route=env`; and `launcher_words` refuses an app-bundle
+  word, so a `launch-route.json` already learned before this fix is not replayed.
+- `tests/test_launch_route.sh`: a Desktop-ancestry fixture and the poisoned-file check (both RED before
+  the fix, mutation-verified).
+
 ## [1.17.7] — 2026-12-14 — feat: spawn in the parent's own terminal app (iTerm2/WezTerm)
 
 ### Added — terminal spawns open in the terminal the parent actually runs in
