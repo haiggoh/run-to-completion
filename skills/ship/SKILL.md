@@ -41,14 +41,14 @@ the verdicts. It does not re-implement any loop step.
    (obs 0197) — and the version must already be DECLARED there when the ship runs: the
    pre-flight refuses otherwise ("fix the argument or bump the tree"). So first
    `rtc-ship.sh --bump-versions <worktree> <version> "<title>"`, write the real CHANGELOG
-   body over its placeholder, commit and push, then ship (obs 0258; a lost attempt twice).
+   body over its placeholder, commit and push, then ship (obs 0258; lost twice).
 3. **Which release mode — asked every time.** AskUserQuestion, header "Mode", options = the five
    release modes with the repo's configured mode FIRST (as recommended); the table lives in
    `ship-config/references/policy.md` — point at it, never restate it. Onboard first when the
    config is missing (`--policy-missing` → `ship-config`). A mode that stops at Branch backup
    or Dev push leaves nothing obtainable by installers — say so when the user picks one.
    **Ask it when the ship joins the plan, not when its loop is about to run.** If anything stands
-   between now and the launch (a peer session, CI, a long gate), ask it
+   between now and the launch (a peer session, CI, a gate), ask it
    during that wait, batched with other human questions, while the user is still there —
    asked at launch, it can meet an empty room (2026-12-08: ~6 h idle).
    If the repo, branch or version changes after you asked, ask again before the launch. Run the
@@ -78,19 +78,18 @@ the verdicts. It does not re-implement any loop step.
    quiet while its own gate log grows: check the gate log rtc-ship named; if it still grows,
    re-arm the silence watcher; if not, report the hang (the watchdog ends a silent gate after
    2× `stall_seconds`).
-   On a DETECTED `✖`: read the FAILED/`✖` lines in "$L", report them, `TaskStop` the ship only
-   if still running (fail-fast normally exited it), confirm nothing was published (`git
-   ls-remote` the default branch and tag), fix, relaunch ship AND watcher. On a non-zero EXIT:
-   report the failing phase and the printed tail, STOP — no blind retries; say what must be
-   fixed first (a red gate, a dirty canonical checkout, a version-surface split).
+   On a DETECTED `✖`: read the FAILED/`✖` lines in "$L", report them, `TaskStop` the ship only if it is still running
+   (fail-fast normally exited it), confirm nothing was published (`git ls-remote` the default branch and tag), fix,
+   relaunch ship AND watcher. On a non-zero EXIT: report the failing phase and the printed tail, STOP —
+   do not retry blindly; say what must be fixed first (a red gate, a dirty canonical checkout, a version-surface split).
 5. **Inspection modes first, when asked:** `--which-config` (what the repo resolves
    today), `--versions-only` / `--check-versions` (the gate alone, writes nothing),
    `--bump-versions <dir> <version>` (rewrite only the declared surfaces, then run the
    repo's `.rtc/post-bump.sh` if present). Offer these as
    a first AskUserQuestion choice when the user says "check" rather than "ship".
-   After every `--bump-versions`, **show the CHANGELOG diff** before shipping — the version
-   check reads the first VERSIONED heading, so a populated `[Unreleased]` above it ships
-   placeholder notes (obs 0208; the door also refuses that shape).
+   After every `--bump-versions`, **show the CHANGELOG diff** (`git diff CHANGELOG.md`) before
+   shipping — the version check reads the first VERSIONED heading, so a populated `[Unreleased]`
+   above it ships placeholder notes (obs 0208; the door also refuses that shape).
 
 ## Rules that still apply
 
