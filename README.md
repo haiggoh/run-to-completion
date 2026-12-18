@@ -31,6 +31,8 @@ autonomy is just a script. Together they make "finished" mean the user already h
 | `ship-config` | attended | Inspect or change a repo's `rtc-ship.json`: shows what `--which-config` resolves today, asks which key and which value, validates, writes atomically, re-runs the version gate. For shipping a branch use `ship`. |
 | `terminal-handoff` | any time | Hands a step that needs a REAL terminal — a sudo or password prompt, an interactive login, a session the user should watch, a new interactive Claude session — to a Terminal.app window through `run-in-terminal` / `launch-claude-session`, and gets a **verified** verdict back. See [Real terminal windows](#real-terminal-windows). |
 
+**Renamed in 1.18.0: `/ship` is now `/ship-it`.** Claude Code added a built-in `/ship` (push a PR, review it, watch it) that took the old name, in the CLI and the desktop app alike. Type `/ship-it`, or just say "ship this release" / "run the ship loop". `/ship-config` is unchanged.
+
 **🚢 The ship tool, `rtc-ship.sh`.** This is the ship loop from `execute-unattended`
 turned into a script that cannot skip a step. One command takes a worktree through
 the version check, rebase, gates, merge, tag, visibility check, release, installed-copy
@@ -334,7 +336,7 @@ shell. Run the ship from the canonical checkout (`cd <repo>`, then invoke it) or
 worktree and the `cd` remedy (since 1.7.8), so the background route — which never trips the
 door — still tells the caller whose cwd died.
 
-The ship skill arms exactly this watcher with every background ship: the vendored
+The ship-it skill arms exactly this watcher with every background ship: the vendored
 `bin/watch-until`, a shim for the **watch kit** `lib/watch/watch-until` (owned here; other repos
 vendor it with `door-kit vendor --kit watch`; `scripts/watch-until` in the portable package).
 

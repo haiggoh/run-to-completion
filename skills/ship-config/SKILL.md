@@ -12,7 +12,7 @@ and proves the result with the repo's own gate.
 
 ## The flow
 
-1. **Which repo?** Same worktree picker as `ship`: `git worktree list`, non-canonical
+1. **Which repo?** Same worktree picker as `ship-it`: `git worktree list`, non-canonical
    entries plus the current directory, free-text Other for anything else. AskUserQuestion,
    header "Repo".
 2. **Show today's resolution.** Run `bash <repo>/bin/rtc-ship.sh --which-config` and
@@ -89,7 +89,7 @@ them here.
 
 ## When NOT to use
 
-- The user wants to ship a branch now — that is `ship`.
+- The user wants to ship a branch now — that is `ship-it`.
 - The change belongs in `.rtc/*.sh` (commands), not `rtc-ship.json` (data) — point there
   instead of stuffing commands into the JSON.
 - No repo context at all (nothing to attach the config to) — ask which repo first.

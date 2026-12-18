@@ -1,6 +1,6 @@
 # Ship policy reference — the ONE home of the option lists
 
-Every run skill (`run-to-completion`, `autopilot`, `ship`, `execute-unattended`,
+Every run skill (`run-to-completion`, `autopilot`, `ship-it`, `execute-unattended`,
 `close-out-the-run`) points here instead of restating these lists, so they cannot drift apart.
 The mechanics live in `bin/rtc-ship.sh`; the keys are validated there (an invalid value exits 2,
 never falls through).
@@ -20,7 +20,7 @@ the floor; merge, tag and release still require green gates. A repo with no `ori
 only choose local-only (or add a private remote, asked explicitly, never auto-created).
 
 When the mode is asked, the repo's configured mode is offered FIRST (as recommended), so the user
-confirms rather than re-decides; `/ship` keeps its rule of asking the mode question every time.
+confirms rather than re-decides; `/ship-it` keeps its rule of asking the mode question every time.
 
 ### Local-only is never remembered
 
@@ -68,7 +68,7 @@ failure this policy exists to prevent.
 **Real-bug deferral** is only ever considered for a bug that is real, pre-existing (from an
 earlier release), and whose fix would hold up urgent release work:
 
-- **Attended** (`run-to-completion`, `/ship`): ask in the moment. The question carries the bug
+- **Attended** (`run-to-completion`, `/ship-it`): ask in the moment. The question carries the bug
   with evidence (file:line, symptom, the release that introduced it), the fix-cost estimate, and
   the risk of shipping without it. Options: fix now (the release waits) · defer.
 - **Unattended** (`autopilot`): one standing question in the up-front pass — "may this run defer
