@@ -364,5 +364,41 @@ is "attended + unparseable config: FELL_BACK pretrust none write-failed first" "
 is "  then SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline n12)"
 printf '{"projects":{}}' > "$CFG/.claude.json"
 
+echo "== 2026-12-16: a command longer than the tty line buffer (1024 B) runs through a private script =="
+# The takeover launcher typed a 1061-byte line; the tty cut it at byte 1024 mid-quote and the window hung
+# forever (takeover 135bfb18, NOT_STARTED). Only `. <script>` may be typed once the command is long.
+LONGARG=$(awk 'BEGIN{for(i=0;i<150;i++) printf "word%03d-", i}')       # 1500 bytes, no quote/backslash
+TD="$TMP/tramp"; mkdir -p "$TD"
+typed() {  # the text inside do script "…" / write text "…" of the sink's AppleScript
+  sink_field "$1" command | sed -n -e 's/.*do script "\(.*\)".*/\1/p' -e 's/.*write text "\(.*\)".*/\1/p' | awk 'NR==1'
+}
+run_env lg1 "TERM_PROGRAM=Apple_Terminal SPAWN_TRAMPOLINE_DIR=$TD" -- open --surface terminal --cwd "$W" --title t -- printf %s "$LONGARG"
+is "long argv (Terminal): still SPAWNED" "SPAWNED terminal sink" "$(lastline lg1)"
+LT=$(typed lg1)
+lt_bytes=$(printf '%s' "$LT" | wc -c | tr -d ' ')
+[ "$lt_bytes" -lt 400 ] && ok "  typed line is short ($lt_bytes B < 400)" || bad "  typed line is short" "< 400 bytes" "$lt_bytes B: $LT"
+lacks "  typed line carries no part of the long argument" "$LT" "word010-"
+has "  typed line sources the private script" "$LT" ". '$TD/spawn-cmd."
+SCRIPT=$(ls "$TD"/spawn-cmd.* 2>/dev/null | awk 'NR==1')
+has "  the script holds the FULL command" "$(cat "$SCRIPT" 2>/dev/null)" "word149-"
+is "  the script is private (mode 600)" "600" "$(stat -f %Lp "$SCRIPT" 2>/dev/null || stat -c %a "$SCRIPT" 2>/dev/null)"
+OUT=$(cd "$TMP" && sh -c "$LT" 2>&1)
+is "  running the typed line reproduces the long argument byte-for-byte" "$LONGARG" "$OUT"
+is "  and removes the script afterwards" "0" "$(ls "$TD"/spawn-cmd.* 2>/dev/null | wc -l | tr -d ' ')"
+rm -rf "$TD"; mkdir -p "$TD"
+run_env lg5 "TERM_PROGRAM=Apple_Terminal SPAWN_TRAMPOLINE_DIR=$TD" -- open --surface terminal --cwd "$W" --title t -- printf %s "$LONGARG"
+PWD_AFTER=$(cd "$TMP" && sh -c "{ $(typed lg5); } >/dev/null 2>&1; pwd" 2>&1)
+is "  the cd inside the script sticks (sourced, not a subshell): the shell ends in the spawn cwd" "$(cd "$W" && pwd -P)" "$(cd "$PWD_AFTER" 2>/dev/null && pwd -P)"
+rm -rf "$TD"; mkdir -p "$TD"
+run_env lg2 "TERM_PROGRAM=iTerm.app SPAWN_TRAMPOLINE_DIR=$TD" -- open --surface terminal --cwd "$W" --title t -- printf %s "$LONGARG"
+has "long argv (iTerm2): typed line sources the private script" "$(typed lg2)" ". '$TD/spawn-cmd."
+rm -rf "$TD"; mkdir -p "$TD"
+run_env lg3 "TERM_PROGRAM=Apple_Terminal SPAWN_TRAMPOLINE_DIR=$TD" -- open --surface terminal --cwd "$W" --title t -- echo short
+has "short command: typed as before, inline" "$(typed lg3)" "&& 'echo' 'short'"
+is "  and no script is written" "0" "$(ls "$TD" | wc -l | tr -d ' ')"
+run_env lg4 "TERM_PROGRAM=Apple_Terminal SPAWN_TRAMPOLINE_DIR=$TMP/no/such/dir" -- open --surface terminal --cwd "$W" --title t -- printf %s "$LONGARG"
+is "long argv but the script cannot be written: FAILED, never the truncating long line" "FAILED terminal trampoline-unwritable" "$(lastline lg4)"
+is "  exit 1" "1" "$(rc lg4)"
+
 printf '\npassed %d, failed %d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
