@@ -151,5 +151,14 @@ HC_TERMINAL_ID=tab1 FAKE_MANAGER=Background sinkrun sfg --surface herdr --comman
 r=0; [ "$(rc sfg)" = 1 ] && grep -q '^FAILED' "$TMP/sfg.out" || r=1; check $r "a kit FAILED is relayed with exit 1"
 
 echo
+echo "== automation-denied: -1743 is named with its fix, never a guess =="
+export FAKE_OSA_DENY=1; run deny --command 'echo hi' --verify false --timeout 2; unset FAKE_OSA_DENY
+r=0; [ "$(rc deny)" = 1 ] && grep -q -- '-1743' "$TMP/deny.err" && grep -q 'Privacy & Security' "$TMP/deny.err" \
+  && grep -q 'Automation' "$TMP/deny.err" && ! grep -q 'Automation permission?' "$TMP/deny.err" || r=1
+check $r "a -1743 denial exits 1, names -1743 and the System Settings fix, no guess"
+export FAKE_OSA_FAIL=1; run osafail --command 'echo hi' --verify false --timeout 2; unset FAKE_OSA_FAIL
+r=0; [ "$(rc osafail)" = 1 ] && grep -q "Application isn't running" "$TMP/osafail.err" && ! grep -q 'Privacy & Security' "$TMP/osafail.err" || r=1
+check $r "another osascript error shows osascript's own message, not the -1743 advice"
+
 echo "run-in-terminal: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
