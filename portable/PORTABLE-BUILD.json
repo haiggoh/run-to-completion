@@ -102,7 +102,7 @@
       "adaptation_class": "mechanical",
       "evidence_level": "source-inspected",
       "kind": "script",
-      "notes": "the watch kit (lib/watch/watch-until, owned here since 1.17.0; other repos vendor it with door-kit); the ship skill's watcher refs are rewritten bin/ -> scripts/",
+      "notes": "the watch kit (lib/watch/watch-until, owned here since 1.17.0; other repos vendor it with door-kit); the ship-it skill's watcher refs are rewritten bin/ -> scripts/",
       "path": "scripts/watch-until",
       "surfaces": {
         "chat": false,
@@ -153,13 +153,13 @@
     "skills/execute-unattended/SKILL.md": "0f626ce5184cb806e989508e17281e96725601c9e8a569aaca195b73d744ceeb",
     "skills/run-to-completion/SKILL.md": "51753ca3d9b8584182462be1c0c815904418d90442b698e4624b634f3fbdc3a9",
     "skills/ship-config/SKILL.md": "03504639efdfaf9bdb9c4baceb594e446c7b20e13cb1a225b6d4af55656c1e72",
-    "skills/ship/SKILL.md": "6372892f3836f773ddc819694618848a8efdd1c967ffc71feb52966e7574664f",
+    "skills/ship-it/SKILL.md": "49cb32cc62f39a49f1737375ae8b4451755741acd9dee91e66b8e373f36ba857",
     "skills/terminal-handoff/SKILL.md": "2fd225b0c4ae1aee0ea5d931caf858a6d37a1378da44fe0b0432f5db5fd016ad",
     "skills/triage-for-autonomy/SKILL.md": "ad8acd73bfe3018711658bbb9f710e253b41011ef654ba0b376c36315ea77790",
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "72aac314feac69a21782a3dc81f89f41694b933f",
+  "source_commit": "5e409960dcca71b28a65f788cc1678cdb08b9a12",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }

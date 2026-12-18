@@ -25,7 +25,7 @@ ok()  { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf '  FAIL %s\n     expected: %s\n     actual:   %s\n' "$1" "$2" "$3"; }
 has() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "contains: $3" "not found" ;; esac; }
 
-for sk in "$ROOT/skills/ship/SKILL.md" "$ROOT/portable/skills/ship/SKILL.md"; do
+for sk in "$ROOT/skills/ship-it/SKILL.md" "$ROOT/portable/skills/ship-it/SKILL.md"; do
   label=${sk#"$ROOT/"}
   echo "== $label: step 3 says WHEN the release-mode question is asked =="
   [ -f "$sk" ] || { bad "$label exists" "a file" "missing"; continue; }

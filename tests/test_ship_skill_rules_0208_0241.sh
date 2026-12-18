@@ -15,7 +15,7 @@ ok()  { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf '  FAIL %s\n' "$1"; }
 chk() { if grep -qF "$2" "$1"; then ok "$3"; else bad "$3"; fi; }
 
-SHIP="$ROOT/skills/ship/SKILL.md"
+SHIP="$ROOT/skills/ship-it/SKILL.md"
 CFG="$ROOT/skills/ship-config/SKILL.md"
 
 chk "$SHIP" "git diff CHANGELOG.md" "0208: ship skill shows the CHANGELOG diff after --bump-versions"

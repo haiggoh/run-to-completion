@@ -1,9 +1,9 @@
 ---
-name: ship
-description: 'Use when the user wants to ship ONE branch of ONE repo right now — "/ship", "ship this worktree", "ship the branch I am on". Infers the worktree and branch from the current session (AskUserQuestion only when sitting on the default branch with unmerged branches, or outside any repo), derives the version and release title, then runs that repo''s bin/rtc-ship.sh end to end — gates, merge to the default branch, tag, release, refresh of the plugin, dogfood — and relays every phase verdict. For a whole queue unattended use autopilot; for editing a repo''s rtc-ship.json use ship-config.'
+name: ship-it
+description: 'Use when the user wants to ship ONE branch of ONE repo now, in whatever release mode its rtc-ship.json sets — "/ship-it", "ship it", "ship this", "ship this release", "ship this branch", "ship this worktree", "ship the branch I am on", "run the ship loop", "shipping loop", "cut a release", "push the branch to dev", "back up this branch". Not Claude Code''s built-in /ship (that one pushes a PR, reviews it and watches it). Infers the worktree and branch from the current session (AskUserQuestion only when sitting on the default branch with unmerged branches, or outside any repo), derives the version and release title, then runs that repo''s bin/rtc-ship.sh end to end — gates, merge to the default branch, tag, release, refresh of the plugin, dogfood — and relays every phase verdict. For a whole queue unattended use autopilot; for editing a repo''s rtc-ship.json use ship-config.'
 ---
 
-# ship — one branch, one repo, shipped all the way out
+# ship-it — one branch, one repo, shipped all the way out
 
 `rtc-ship.sh` owns the loop; this skill owns the conversation around it: infer what can
 be inferred from the session, ask only what genuinely needs a human, run the loop, relay
@@ -63,16 +63,16 @@ the verdicts. It does not re-implement any loop step.
    repo's floor/gate tools must resolve from the calling shell — a bare login shell fails
    the floor gate with `command not found`. Export the missing bin dir and prove it with
    `--test-only` first (2026-12-16: floor-sandbox.sh).
-   `bash bin/rtc-ship.sh <worktree-dir> <version> "<title>" > "$L" 2>&1; rc=$?; echo "EXIT:$rc" >> "$L"; exit $rc`
+   `bash "$CLAUDE_PLUGIN_ROOT/scripts/rtc-ship.sh" <worktree-dir> <version> "<title>" > "$L" 2>&1; rc=$?; echo "EXIT:$rc" >> "$L"; exit $rc`
    (append `--no-reap` only when the user asked to keep THIS branch; a standing `"reap": false`
    is set via ship-config; never use it to bypass the standing-shell refusal — `cd` out
    instead) — `rc=$?; …; exit $rc` makes the background task's exit the ship's real rc (a
    trailing `echo "EXIT:$?"` exits 0 and the notice always reported success). Both launches with
    `run_in_background`, and the watcher:
-   `${CLAUDE_PLUGIN_ROOT}/bin/watch-until --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m`
+   `${CLAUDE_PLUGIN_ROOT}/scripts/watch-until --file-regex "$L" '(?m)✖|^EXIT:' --deadline 90m`
    plus, also in the same response, a SILENCE watcher, because a hang prints no `✖` (2026-12-13:
    a hang sat 17 min with the `✖` watcher silent):
-   `${CLAUDE_PLUGIN_ROOT}/bin/watch-until --file-regex "$L" '^EXIT:' --stall 10 --deadline 90m`
+   `${CLAUDE_PLUGIN_ROOT}/scripts/watch-until --file-regex "$L" '^EXIT:' --stall 10 --deadline 90m`
    It fires DETECTED when the ship ends (`^EXIT:` in "$L") or STALL (exit 4) when "$L" has not
    changed for 10 min. A silence is a wake-up, not a verdict — a long gate keeps the ship log
    quiet while its own gate log grows: check the gate log rtc-ship named; if it still grows,
@@ -126,7 +126,7 @@ the verdicts. It does not re-implement any loop step.
 - The user only wants to read state (no ship intended) — use the inspection modes in
   step 5 and stop there.
 
-## Branding (🏃)
+## Branding (🏃🚢)
 
 When you begin working under this skill, lead your first substantive reply with
-"🏃 ship:" so the user can see which plugin just became active.
+"🏃🚢 ship-it:" so the user can see which plugin just became active.

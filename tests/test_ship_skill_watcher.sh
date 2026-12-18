@@ -18,8 +18,8 @@ esac
 export LC_ALL=C
 HERE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd -P "$HERE/.." && pwd)"
-SK="$ROOT/skills/ship/SKILL.md"
-PSK="$ROOT/portable/skills/ship/SKILL.md"
+SK="$ROOT/skills/ship-it/SKILL.md"
+PSK="$ROOT/portable/skills/ship-it/SKILL.md"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 pass=0; fail=0

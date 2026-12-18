@@ -278,7 +278,7 @@ step_block() {  # step_block <file> <section-heading-regex> <n> — the n-th num
   ' "$1"
 }
 RTC="$SKILLS/run-to-completion/SKILL.md"; AP="$SKILLS/autopilot/SKILL.md"
-SHIP="$SKILLS/ship/SKILL.md"; CLOSE="$SKILLS/close-out-the-run/SKILL.md"
+SHIP="$SKILLS/ship-it/SKILL.md"; CLOSE="$SKILLS/close-out-the-run/SKILL.md"
 s1=$(step_block "$RTC" 'If the user takes the mode' 1)
 r=0; grep -qF -- '--policy-missing' <<<"$s1" || r=1
 check $r "run-to-completion step 1 detects missing config via --policy-missing"

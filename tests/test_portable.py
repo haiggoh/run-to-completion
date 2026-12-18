@@ -67,7 +67,7 @@ def test_host_to_portable_file_set_is_pinned():
         assert (PORTABLE / "scripts" / rel).read_bytes() == (ROOT / "bin" / rel).read_bytes(), rel
     for rel in ("hooks/hooks.json", "hooks/nudge.sh", "hooks/check-tag-visibility.py"):
         assert (PORTABLE / rel).is_file(), rel
-    sk = (PORTABLE / "skills" / "ship" / "SKILL.md").read_text(encoding="utf-8")
+    sk = (PORTABLE / "skills" / "ship-it" / "SKILL.md").read_text(encoding="utf-8")
     assert "scripts/rtc-ship.sh" in sk and "CLAUDE_PLUGIN_ROOT}/bin/rtc-ship.sh" not in sk
     generic = (PORTABLE / "skills" / "ship-config" / "SKILL.md").read_text(encoding="utf-8")
     assert "<repo>/bin/rtc-ship.sh" in generic, "generic repo refs must stay"
