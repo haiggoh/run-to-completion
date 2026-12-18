@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.17.10] — 2026-12-18 — fix: a -1743 Automation denial is named with its fix
+
+### Fixed — a macOS Automation denial (-1743) now says what it is and how to fix it (user 2026-12-18)
+- `bin/run-in-terminal` and `lib/spawn/spawn.sh` ran `osascript` with its stderr discarded, so when macOS
+  refused to let the calling app control Terminal (error -1743) the user saw only a guess ("could not
+  drive Terminal.app (Automation permission?)") or `FAILED terminal osascript-failed`. Any macOS user
+  can hit this: a Deny click on the consent prompt, a permissions reset, a migration, or a managed-Mac
+  privacy profile.
+- Both now keep osascript's error. A -1743 names the calling app (`__CFBundleIdentifier` when set) and
+  the fix, System Settings > Privacy & Security > Automation, and the kit reports
+  `FAILED terminal automation-denied`. Any other osascript error is shown as osascript reported it.
+  Exit codes are unchanged (1, nothing opened).
+- Tests: `tests/lib/fake_osascript.sh` gains `FAKE_OSA_DENY` / `FAKE_OSA_FAIL`; new cases in
+  `test_run_in_terminal.sh` and `test_spawn_kit.sh`, RED before the fix and mutation-verified.
+- Consumers that vendor `lib/spawn` need a re-vendor (`door-kit vendor --kit spawn`) for the kit check.
+
 ## [1.17.9] — 2026-12-18 — fix: Claude Desktop's wrapper is never learned as a launcher
 
 ### Fixed — `launch-claude-session` learned Claude Desktop's wrapper as a launcher (K10 dogfood 2026-12-15)
