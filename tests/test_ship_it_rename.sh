@@ -45,11 +45,22 @@ echo "== Case E: no live reference to the old name =="
 PAT='(run-to-completion:ship([^-]|$)|(^|[^-a-zA-Z0-9_])/ship([^-a-z_]|$)|skills/ship/)'
 printf 'run /ship now\n' > "$TMP/planted"
 r=0; [ "$(grep -cE "$PAT" "$TMP/planted")" = "1" ] || r=1; check $r "planted positive: the pattern catches '/ship'"
-# The migration notice must name /ship; only its two exact wordings are exempt (QC 2026-12-18:
-# a bare 'built-in' filter would hide any stale line that happens to contain the word).
-# shellcheck disable=SC2016  # the backticks in the exemption are literal
-hits="$(git -C "$ROOT" grep -nE "$PAT" -- . ':!CHANGELOG.md' ':!docs/superpowers' ':!docs/handoffs' ':!tests/test_ship_it_rename.sh' 2>&1 | grep -vE 'built-in `?/ship`? |/ship is now Claude Code')"
+# The migration notice must name /ship; only the four exact notice wordings are exempt (final
+# review 2026-12-18: a line-level 'built-in /ship' filter hid a stale ref sharing the notice's
+# line, so the exact substrings are stripped and the pattern re-matched instead).
+# shellcheck disable=SC2016  # the backticks in the exemptions are literal
+hits="$(git -C "$ROOT" grep -nE "$PAT" -- . ':!CHANGELOG.md' ':!docs/superpowers' ':!docs/handoffs' ':!tests/test_ship_it_rename.sh' 2>&1 \
+  | sed -e 's#`/ship` is now `/ship-it`##g' \
+         -e 's#a built-in `/ship` (push a PR, review it, watch it)##g' \
+         -e 's#/ship is now Claude Code.s built-in PR command##g' \
+         -e 's#built-in /ship (that one pushes a PR, reviews it and watches it)##g' \
+  | grep -E "$PAT" || true)"
 r=0; [ -z "$hits" ] || { r=1; printf '%s\n' "$hits" | sed 's/^/      /' | head -20; }; check $r "no live /ship, run-to-completion:ship or skills/ship/"
+# The skill named bare in backticks, no slash (final review 2026-12-18: README's ship-config row said
+# "use `ship`" and slipped past the slash pattern above).
+# shellcheck disable=SC2016  # literal backticks
+bare="$(git -C "$ROOT" grep -nF '`ship`' -- . ':!CHANGELOG.md' ':!docs/superpowers' ':!docs/handoffs' ':!tests/test_ship_it_rename.sh' 2>&1)"
+r=0; [ -z "$bare" ] || { r=1; printf '%s\n' "$bare" | cut -c1-160 | sed 's/^/      /' | head -20; }; check $r "no live \`ship\` (bare, in backticks)"
 
 echo "== Case F: the nudge tells users about the rename =="
 N="$(bash "$ROOT/hooks/nudge.sh" | jq -r '.hookSpecificOutput.additionalContext')"

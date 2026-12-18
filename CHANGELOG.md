@@ -17,6 +17,11 @@
 - Brand line `🏃🚢 ship-it:`, next to autopilot's `🏃✈️`.
 - `tests/test_ship_it_rename.sh` pins the rename end to end (dirs, name, trigger phrases,
   brand, no live old reference, nudge, README and CHANGELOG notices); every case was seen RED.
+- **Final-review fold-in:** the README's ship-config row now points at `ship-it` — a
+  bare-backtick `ship` reference slipped past every earlier slash-shaped pattern. The pin
+  suite also greps that shape, and its Case E exemption now strips only the four exact
+  notice wordings before re-matching, so a stale reference sharing a notice line can't
+  hide (each side mutation-proved: old filter blind, tightened filter red).
 
 ## [1.17.9] — 2026-12-18 — fix: Claude Desktop's wrapper is never learned as a launcher
 
