@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.17.8] — 2026-12-16 — fix: Claude Desktop's wrapper is never learned as a launcher
+## [1.17.9] — 2026-12-18 — fix: Claude Desktop's wrapper is never learned as a launcher
 
 ### Fixed — `launch-claude-session` learned Claude Desktop's wrapper as a launcher (K10 dogfood 2026-12-15)
 - Every Claude Desktop Code-tab process runs under `Claude.app/Contents/Helpers/disclaimer`. The route
@@ -11,6 +11,29 @@
   word, so a `launch-route.json` already learned before this fix is not replayed.
 - `tests/test_launch_route.sh`: a Desktop-ancestry fixture and the poisoned-file check (both RED before
   the fix, mutation-verified).
+
+## [1.17.8] — 2026-12-16 — ship skill: the bump is a committed pre-step; PATH inheritance and pinned-cwd routes documented
+
+### Fixed — the ship skill's step 2 no longer reads as if the ship bumps the version for you
+
+- **The bump is a committed pre-step (obs 0258, promoted).** The pre-flight refuses a ship
+  whose target version the tree does not declare ("fix the argument or bump the tree"); the
+  skill now says so and gives the sequence: `--bump-versions`, write the real CHANGELOG body
+  over its placeholder, commit and push, THEN ship. A reader of the old wording ("let
+  --bump-versions rewrite them after the rebase") lost one ship attempt to the refusal twice
+  — 2026-12-13 (cost-tracker 0.32.3) and 2026-12-16 (cost-tracker 0.38.1).
+- **The gates inherit the CALLER's PATH** (skill step 4 + `--help`). A floor gate prepends
+  only its interpreter shim, so the repo's floor/gate tools must already resolve from the
+  calling shell: a bare Terminal login shell fails the floor gate with "command not found"
+  (measured 2026-12-16: floor-sandbox.sh). Export the missing bin dir and prove the suite
+  with `--test-only` before the real run.
+- **A cwd-pinning harness cannot run the reap refusal's remedy** (skill step 1). Where a
+  foreground `cd` is reset to the launch dir, every in-session launch stands inside the
+  reap target: launch via run-in-terminal instead — a real Terminal window has clean
+  process ancestry, so the PPID walk passes and the reap stays on.
+- `rtc-ship.sh --help` documents the PATH requirement next to the floor gates.
+- Skill budget kept: the next-release-during-review worked example moved to
+  `skills/ship/references/next-release-during-review.md` (pointer in its place).
 
 ## [1.17.7] — 2026-12-14 — feat: spawn in the parent's own terminal app (iTerm2/WezTerm)
 
