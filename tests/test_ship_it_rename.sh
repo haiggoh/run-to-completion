@@ -23,21 +23,16 @@ echo "== Case A: ship-it exists, ship is gone (source and portable) =="
 for f in $SKS; do r=0; [ -f "$f" ] || r=1; check $r "exists: ${f#"$ROOT"/}"; done
 for d in "$ROOT/skills/ship" "$ROOT/portable/skills/ship"; do r=0; [ ! -e "$d" ] || r=1; check $r "absent: ${d#"$ROOT"/}"; done
 
-desc() {  # desc <SKILL.md> — the frontmatter description, or empty
-  python3 - "$1" <<'PY' 2>/dev/null
-import re, sys, yaml
-t = open(sys.argv[1], encoding="utf-8").read()
-m = re.match(r"^---\n(.*?)\n---\n", t, re.S)
-meta = yaml.safe_load(m.group(1)) if m else {}
-print(meta.get("name", ""), "\t", meta.get("description", ""), sep="")
-PY
-}
+# fm <SKILL.md> <key> — a single-line frontmatter value, YAML single quotes undone. Plain sed, no
+# PyYAML: a python3 without it (e.g. /usr/bin/python3) once made an EMPTY read look like wrong content.
+fm() { sed -n '2,/^---$/p' "$1" | sed -n "s/^$2: //p" | head -1 | sed "s/^'\(.*\)'\$/\1/; s/''/'/g"; }
 
 echo "== Case B: frontmatter name is ship-it =="
-for f in $SKS; do r=0; [ "$(desc "$f" | cut -f1)" = "ship-it" ] || r=1; check $r "name: ship-it in ${f#"$ROOT"/}"; done
+for f in $SKS; do r=0; [ "$(fm "$f" name)" = "ship-it" ] || r=1; check $r "name: ship-it in ${f#"$ROOT"/}"; done
 
 echo "== Case C: the description casts the plain-language net and names the built-in =="
-D="$(desc "$ROOT/skills/ship-it/SKILL.md" | cut -f2-)"
+D="$(fm "$ROOT/skills/ship-it/SKILL.md" description)"
+r=0; [ "${#D}" -ge 80 ] || r=1; check $r "description was read (${#D} chars; an empty read is a failure, never a pass)"
 for p in "/ship-it" "ship it" "ship this" "ship this release" "ship this branch" "ship this worktree" "run the ship loop" \
          "shipping loop" "cut a release" "push the branch to dev" "back up this branch" "built-in /ship" "rtc-ship.json"; do
   case "$D" in *"$p"*) r=0;; *) r=1;; esac; check $r "description has '$p'"
