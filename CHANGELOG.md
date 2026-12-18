@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.18.0] — 2026-12-18 — ship skill renamed ship-it — Claude Code's built-in /ship took the name
+
+### Changed — `/ship` is now `/ship-it`
+
+- **`/ship` is now `/ship-it`.** Claude Code 2.1.352 ships a built-in `/ship` (push a PR,
+  review it, watch it), in the CLI and the desktop app alike, and it takes the typed name
+  that used to start rtc's ship loop. Type `/ship-it`, or just say "ship this release" /
+  "run the ship loop" — the skill's description now carries those plain-language phrases and
+  names the built-in, so the two never compete. `/ship-config` is unchanged, as are
+  `rtc-ship.sh` and every `rtc-ship.json` key. No `ship` alias is kept: the built-in would
+  shadow it.
+- **Where users hear about it:** a README note under the skills table, and one sentence in
+  the SessionStart nudge ("rtc's single-repo ship loop is /ship-it — /ship is now Claude
+  Code's built-in PR command, not ours").
+- Brand line `🏃🚢 ship-it:`, next to autopilot's `🏃✈️`.
+- `tests/test_ship_it_rename.sh` pins the rename end to end (dirs, name, trigger phrases,
+  brand, no live old reference, nudge, README and CHANGELOG notices); every case was seen RED.
+
 ## [1.17.8] — 2026-12-16 — ship skill: the bump is a committed pre-step; PATH inheritance and pinned-cwd routes documented
 
 ### Fixed — the ship skill's step 2 no longer reads as if the ship bumps the version for you

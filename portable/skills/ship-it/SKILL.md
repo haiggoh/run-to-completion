@@ -126,7 +126,7 @@ the verdicts. It does not re-implement any loop step.
 - The user only wants to read state (no ship intended) — use the inspection modes in
   step 5 and stop there.
 
-## Branding (🏃🚢)
+## Branding (🏃)
 
 When you begin working under this skill, lead your first substantive reply with
 "🏃🚢 ship-it:" so the user can see which plugin just became active.

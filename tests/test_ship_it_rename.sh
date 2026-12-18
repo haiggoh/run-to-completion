@@ -66,5 +66,11 @@ for p in "Renamed in 1.18.0: \`/ship\` is now \`/ship-it\`." "\`/ship-config\` i
   case "$RM" in *"$p"*) r=0;; *) r=1;; esac; check $r "README has '$p'"
 done
 
+echo "== Case H: the 1.18.0 CHANGELOG entry leads with the migration notice =="
+E="$(awk '/^## \[1\.18\.0\]/{on=1;next} /^## \[/{if(on)exit} on' "$ROOT/CHANGELOG.md")"
+for p in "\`/ship\` is now \`/ship-it\`" "\`/ship-config\` is unchanged"; do
+  case "$E" in *"$p"*) r=0;; *) r=1;; esac; check $r "CHANGELOG 1.18.0 has '$p'"
+done
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
