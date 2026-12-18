@@ -38,7 +38,8 @@ for f in $SKS; do r=0; [ "$(desc "$f" | cut -f1)" = "ship-it" ] || r=1; check $r
 
 echo "== Case C: the description casts the plain-language net and names the built-in =="
 D="$(desc "$ROOT/skills/ship-it/SKILL.md" | cut -f2-)"
-for p in "ship it" "ship this release" "ship this branch" "ship loop" "shipping loop" "/ship-it" "built-in /ship"; do
+for p in "/ship-it" "ship it" "ship this" "ship this release" "ship this branch" "ship this worktree" "run the ship loop" \
+         "shipping loop" "cut a release" "push the branch to dev" "back up this branch" "built-in /ship" "rtc-ship.json"; do
   case "$D" in *"$p"*) r=0;; *) r=1;; esac; check $r "description has '$p'"
 done
 
@@ -49,13 +50,21 @@ echo "== Case E: no live reference to the old name =="
 PAT='(run-to-completion:ship([^-]|$)|(^|[^-a-zA-Z0-9_])/ship([^-a-z_]|$)|skills/ship/)'
 printf 'run /ship now\n' > "$TMP/planted"
 r=0; [ "$(grep -cE "$PAT" "$TMP/planted")" = "1" ] || r=1; check $r "planted positive: the pattern catches '/ship'"
-# A line that names Claude Code's built-in /ship is the migration notice itself, not a stale reference.
-hits="$(git -C "$ROOT" grep -nE "$PAT" -- . ':!CHANGELOG.md' ':!docs/superpowers' ':!docs/handoffs' ':!tests/test_ship_it_rename.sh' 2>&1 | grep -v 'built-in')"
+# The migration notice must name /ship; only its two exact wordings are exempt (QC 2026-12-18:
+# a bare 'built-in' filter would hide any stale line that happens to contain the word).
+# shellcheck disable=SC2016  # the backticks in the exemption are literal
+hits="$(git -C "$ROOT" grep -nE "$PAT" -- . ':!CHANGELOG.md' ':!docs/superpowers' ':!docs/handoffs' ':!tests/test_ship_it_rename.sh' 2>&1 | grep -vE 'built-in `?/ship`? |/ship is now Claude Code')"
 r=0; [ -z "$hits" ] || { r=1; printf '%s\n' "$hits" | sed 's/^/      /' | head -20; }; check $r "no live /ship, run-to-completion:ship or skills/ship/"
 
 echo "== Case F: the nudge tells users about the rename =="
 N="$(bash "$ROOT/hooks/nudge.sh" | jq -r '.hookSpecificOutput.additionalContext')"
-for p in "/ship-it" "built-in"; do case "$N" in *"$p"*) r=0;; *) r=1;; esac; check $r "nudge has '$p'"; done
+for p in "ship loop is /ship-it" "/ship is now Claude Code's built-in PR command"; do case "$N" in *"$p"*) r=0;; *) r=1;; esac; check $r "nudge has '$p'"; done
+
+echo "== Case G: the README carries the rename notice =="
+RM="$(cat "$ROOT/README.md")"
+for p in "Renamed in 1.18.0: \`/ship\` is now \`/ship-it\`." "\`/ship-config\` is unchanged"; do
+  case "$RM" in *"$p"*) r=0;; *) r=1;; esac; check $r "README has '$p'"
+done
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
