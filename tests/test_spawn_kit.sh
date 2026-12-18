@@ -314,6 +314,9 @@ echo "== NON-sink verification: what SPAWNED / FELL_BACK / FAILED mean (M1 QC ro
 # stubs first on PATH: a real osascript / open must never run. FAKE_WID is the window id osascript prints.
 cat > "$FB/osascript" <<'EOF'
 #!/bin/sh
+if [ -n "${FAKE_OSA_DENY:-}" ]; then
+  echo "0:12: execution error: Not authorized to send Apple events to Terminal. (-1743)" >&2; exit 1
+fi
 printf '%s\n' "${FAKE_WID-42}"
 EOF
 cat > "$FB/open" <<'EOF'
@@ -329,6 +332,10 @@ is "terminal: osascript printed an id -> SPAWNED terminal 42" "SPAWNED terminal 
 run_env n2 "SPAWN_SINK= FAKE_WID=" -- open --surface terminal --cwd "$W" --title t -- echo hi
 is "terminal: osascript printed NO id -> FAILED terminal osascript-failed" "FAILED terminal osascript-failed" "$(lastline n2)"
 is "  exit 1" "1" "$(rc n2)"
+run_env n2d "SPAWN_SINK= FAKE_OSA_DENY=1" -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "terminal: a -1743 Automation denial -> FAILED terminal automation-denied" "FAILED terminal automation-denied" "$(lastline n2d)"
+is "  exit 1" "1" "$(rc n2d)"
+is "  stderr names -1743 and the System Settings fix" "yes" "$(grep -q -- '-1743' "$TMP/n2d.err" && grep -q 'Privacy & Security' "$TMP/n2d.err" && echo yes || echo no)"
 run_env n3 "SPAWN_SINK= HC_TERMINAL_ID=tab1" -- open --surface herdr --cwd "$W" --title t -- echo hi
 is "herdr: hc run printed a tab id -> SPAWNED herdr tb-new-1" "SPAWNED herdr tb-new-1" "$(lastline n3)"
 run_env n4 "SPAWN_SINK= HC_TERMINAL_ID=tab1 FAKE_HC_RUN_EMPTY=1 FAKE_WID=42" -- open --surface herdr --cwd "$W" --title t -- echo hi

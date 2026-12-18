@@ -208,10 +208,18 @@ fi
 
 SCRIPT=$(build_window) || { echo "error: could not build the window script" >&2; exit 1; }
 echo "opening Terminal window with the command pre-entered…"
-WINDOW_ID=$(osascript -e "$SCRIPT" 2>/dev/null) || {
-	echo "error: could not drive Terminal.app (Automation permission?)" >&2
-	exit 1
+# keep osascript's own error: a -1743 is a known, fixable Automation denial; anything else is shown as-is
+OSA_ERR=$(mktemp "${TMPDIR:-/tmp}/rit-osa.XXXXXX")
+WINDOW_ID=$(osascript -e "$SCRIPT" 2>"$OSA_ERR") || {
+	if grep -q -- '-1743' "$OSA_ERR"; then
+		echo "error: macOS blocked control of Terminal.app (-1743): ${__CFBundleIdentifier:-the app running this command} is not allowed to control Terminal." >&2
+		echo "  fix: System Settings > Privacy & Security > Automation: under that app, turn on Terminal, then run this again." >&2
+	else
+		echo "error: could not drive Terminal.app: $(tail -1 "$OSA_ERR")" >&2
+	fi
+	rm -f "$OSA_ERR"; exit 1
 }
+rm -f "$OSA_ERR"
 echo "WINDOW_ID=$WINDOW_ID"
 WINDOW_TTY=$(osascript -e "tell application \"Terminal\" to get tty of selected tab of window id $WINDOW_ID" 2>/dev/null)
 echo "WINDOW_TTY=$WINDOW_TTY"
