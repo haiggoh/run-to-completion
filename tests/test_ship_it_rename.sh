@@ -46,7 +46,7 @@ echo "== Case D: brand line =="
 for f in $SKS; do r=0; grep -qF '"🏃🚢 ship-it:"' "$f" 2>/dev/null || r=1; check $r "brand line in ${f#"$ROOT"/}"; done
 
 echo "== Case E: no live reference to the old name =="
-PAT='(run-to-completion:ship([^-]|$)|(^|[^-a-z_])/ship([^-a-z_]|$)|skills/ship/)'
+PAT='(run-to-completion:ship([^-]|$)|(^|[^-a-zA-Z0-9_])/ship([^-a-z_]|$)|skills/ship/)'
 printf 'run /ship now\n' > "$TMP/planted"
 r=0; [ "$(grep -cE "$PAT" "$TMP/planted")" = "1" ] || r=1; check $r "planted positive: the pattern catches '/ship'"
 # A line that names Claude Code's built-in /ship is the migration notice itself, not a stale reference.
