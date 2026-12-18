@@ -18,6 +18,18 @@
 - `tests/test_ship_it_rename.sh` pins the rename end to end (dirs, name, trigger phrases,
   brand, no live old reference, nudge, README and CHANGELOG notices); every case was seen RED.
 
+## [1.17.9] — 2026-12-18 — fix: Claude Desktop's wrapper is never learned as a launcher
+
+### Fixed — `launch-claude-session` learned Claude Desktop's wrapper as a launcher (K10 dogfood 2026-12-15)
+- Every Claude Desktop Code-tab process runs under `Claude.app/Contents/Helpers/disclaimer`. The route
+  learner saw it as claude's parent, recorded it as a replayable wrapper in `launch-route.json`, and later
+  `--route auto` launches (e.g. from a Herdr tab) replayed it and exited 127.
+- `bin/claude_launch_route.py`: any process inside an `.app/Contents/` bundle counts as the app itself,
+  never a launcher, so Desktop now classifies as `route=env`; and `launcher_words` refuses an app-bundle
+  word, so a `launch-route.json` already learned before this fix is not replayed.
+- `tests/test_launch_route.sh`: a Desktop-ancestry fixture and the poisoned-file check (both RED before
+  the fix, mutation-verified).
+
 ## [1.17.8] — 2026-12-16 — ship skill: the bump is a committed pre-step; PATH inheritance and pinned-cwd routes documented
 
 ### Fixed — the ship skill's step 2 no longer reads as if the ship bumps the version for you
