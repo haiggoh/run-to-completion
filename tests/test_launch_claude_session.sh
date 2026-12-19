@@ -5,6 +5,15 @@
 # and CLAUDE_CONFIG_DIR points at a temp dir. LCS_BIN (test-only) selects another copy for
 # known-bad mutation runs. The fake wrapper is "gw" on purpose (structural detection).
 set -uo pipefail
+# Hermetic by ALLOWLIST: re-exec once under `env -i` so nothing of the caller's session (wrapper route
+# variables, CLAUDE_CODE_*, FA_*, gateway keys...) can reach the "auto inherits" probes. A blocklist of
+# prefixes missed variables and failed 10 checks inside a gateway session (measured 2026-12-19; 64/0 here).
+# LCS_* (the test seams, LCS_BIN for mutation runs) pass through. bash 3.2: empty-array-safe expansion.
+if [ -z "${LCS_HERMETIC:-}" ]; then
+	keep=(); for v in $(env | cut -d= -f1 | grep -E '^LCS_'); do keep+=("$v=${!v}"); done
+	exec env -i LCS_HERMETIC=1 HOME="$HOME" PATH="$PATH" TERM="${TERM:-dumb}" TMPDIR="${TMPDIR:-/tmp}" \
+		LANG="${LANG:-en_US.UTF-8}" ${keep[@]+"${keep[@]}"} bash "$0" "$@"
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BIN="${LCS_BIN:-$HERE/../bin/launch-claude-session}"
 pass=0; fail=0

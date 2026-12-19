@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.18.2] — 2026-12-20 — launch-claude-session suite is hermetic; stray 1.14.0 placeholder removed
+
+### Fixed — the gate no longer fails when it is run from inside a gateway session
+
+- **`tests/test_launch_claude_session.sh` re-execs itself under `env -i` with an allowlist**
+  (HOME, PATH, TERM, TMPDIR, LANG, and the `LCS_*` test seams). Its old hermeticity was a
+  blocklist of prefixes (`ANTHROPIC_`, `AWS_`, ...), so a session's other route variables
+  (`CLAUDE_CODE_*`, `FA_*`, gateway keys) still reached the "auto inherits" probes: 10 of 64
+  checks failed inside a wrapper session, identically on untouched `main`, and passed 64/0
+  under a scrubbed env (measured 2026-12-19, found while shipping 1.18.1). Now 64/0 from any
+  session, under bash 5 and the bash 3.2 floor; removing the re-exec turns it RED again.
+
+### Docs
+
+- The 1.14.0 entry no longer ends with a leftover `(release notes go here)` bullet (its real
+  notes were already above it).
+
 ## [1.18.1] — 2026-12-19 — spawn: long takeover/terminal commands go through a private script (1024-byte tty limit)
 
 ### Fixed — a takeover/terminal launch with a long command no longer hangs the new window
@@ -299,8 +316,6 @@
 - obs 0194: ship SKILL.md dogfood rule — a hook change is verified by feeding the INSTALLED script the hook's stdin JSON; the shipping session's live calls still hit the pre-install hook (not a verdict); a fresh `launch-claude-session` is the real end-to-end check.
 - obs 0191: terminal-handoff gains a visual-verification rule (CPR with timeouts in a real window; raw-byte cards for a human verdict when capture is unavailable, kept open until a key press; fake-action harness preferred).
 - obs 0181 was verified already applied (rebase/merge-predecessor rule) — closed with evidence. Gate: shell suites 34/34 + portable 8/8.
-
-- (release notes go here)
 
 ## [1.13.2] — 2026-12-10 — launch-claude-session mirrors a key-switch launcher caller's route
 
