@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.18.1] — 2026-12-19 — spawn: long takeover/terminal commands go through a private script (1024-byte tty limit)
+
+### Fixed — a takeover/terminal launch with a long command no longer hangs the new window
+
+- **`lib/spawn/spawn.sh` types at most a short line into the new Terminal/iTerm window.** The
+  terminal's cooked-mode input line holds 1024 bytes (macOS MAX_CANON); a 1061-byte takeover
+  command was cut mid-quote, the quote never closed and the window sat there, so the successor
+  never started (measured 2026-12-16: 900 bytes reach a fresh shell, 1100 never do).
+- **Commands over 700 bytes are written to a private 0700 script** and only
+  `. '<script>'; rm -f '<script>'` is typed; sourcing keeps the `cd`. If the script cannot be
+  written the spawn fails with `FAILED terminal trampoline-unwritable` — it never falls back to
+  the long line. Short commands and herdr/wezterm are unchanged.
+- **Tests:** `tests/test_spawn_kit.sh` 115/0 on this tree; 5 of 5 deliberate-break mutants caught.
+
 ## [1.18.0] — 2026-12-18 — ship skill renamed ship-it — Claude Code's built-in /ship took the name
 
 ### Changed — `/ship` is now `/ship-it`
