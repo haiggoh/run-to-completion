@@ -221,7 +221,7 @@ echo "== --surface (native-surface spawning: the window opens where the parent r
 # lib/spawn/spawn.sh, so its argv parser sits between the two halves.
 SF="$TMP/sfbin"; mkdir -p "$SF"
 printf '#!/bin/sh\n[ "${1:-}" = managername ] && printf "%%s\\n" "${FAKE_MANAGER:-Aqua}"\nexit 0\n' > "$SF/launchctl"
-printf '#!/bin/sh\nif [ "${1:-}" = get ]; then [ "${2:-}" = tab1 ] && { printf "{\\"state\\":\\"live\\",\\"labels\\":{\\"herdr.space\\":\\"sp1\\"}}\\n"; exit 0; }; exit 1; fi\n[ "${1:-}" = run ] && { echo tb-1; exit 0; }\nexit 1\n' > "$SF/hc"
+printf '#!/bin/sh\nif [ "${1:-}" = get ]; then [ "${2:-}" = tab1 ] && { printf "{\\"state\\":\\"live\\",\\"labels\\":{\\"herdr.space\\":\\"sp1\\"}}\\n"; exit 0; }; exit 1; fi\n[ "${1:-}" = run ] && { echo tb-1; exit 0; }\n[ "${1:-}" = server ] && exit 0\nexit 1\n' > "$SF/hc"
 printf '#!/bin/sh\necho called >> "%s/drv.called"\nexit 0\n' "$TMP" > "$SF/drv"
 printf '#!/bin/sh\necho 42\n' > "$SF/osascript"   # fence: a regression to the Terminal path can never drive the real app
 chmod +x "$SF/launchctl" "$SF/hc" "$SF/drv" "$SF/osascript"

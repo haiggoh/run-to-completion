@@ -24,6 +24,11 @@
 - **Callers:** free-agents (`fa-takeover`, vendored kit) picks this up with its next kit vendoring.
 
 ### Tests
+- **Consumer suites:** `tests/test_launch_claude_session.sh` (64) and `tests/test_run_in_terminal.sh` (31)
+  fake `hc` with only `get`/`run`; the kit's new `hc server status` check read that as "Herdr down" and
+  three Herdr-route cases fell back to Terminal — the ship gate caught it, the kit's own suite could not.
+  Both doubles now answer `server status`, as the real `hc` does. `run-in-terminal` pinned the old
+  `no-terminal-id` fallback; it now asserts that explicit herdr opens a tab with no parent id.
 - `tests/test_spawn_kit.sh`: 127 passed under `bash`, `/bin/sh` and `/bin/bash` (3.2). 3 cases were
   retargeted from "Terminal parent → Terminal window" to "Herdr not installed" and 2 from the
   stale-id fallback; 8 new cases pin the preference, both fallbacks, the `~/.local/bin/hc` lookup
