@@ -59,7 +59,7 @@ mkbaserepo() {  # mkbaserepo <dir> — a scratch repo with a bare origin: origin
       && git remote add origin "$bare" && git push -q origin HEAD:master \
       && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master \
       && git checkout -qb topic \
-      && printf '{"tag_prefix":"v","test_cmd":"echo FAILED t::a; exit 1"}\n' > rtc-ship.json \
+      && printf '%s\n' '{"tag_prefix":"v","test_cmd":"for i in $(seq 1 250); do [ -f \"$GATES_LOG/pf.pid\" ] && break; sleep 0.2; done; echo FAILED t::a; exit 1"}' > rtc-ship.json \
       && printf '#!/usr/bin/env bash\necho $$ > "$GATES_LOG/pf.pid"; exec sleep 300\n' > .rtc/pre-flight.sh \
       && chmod +x .rtc/pre-flight.sh \
       && git add -A && git -c user.email=t@t -c user.name=t commit -qm topic )

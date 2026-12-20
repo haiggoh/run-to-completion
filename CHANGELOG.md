@@ -12,6 +12,12 @@
   under a scrubbed env (measured 2026-12-19, found while shipping 1.18.1). Now 64/0 from any
   session, under bash 5 and the bash 3.2 floor; removing the re-exec turns it RED again.
 
+- **`tests/test_gate_failfast.sh` `baseline_still_runs` no longer races its own pre-flight stub.**
+  Its failing suite command exited instantly, so on a busy machine fail-fast cancelled the pre-flight
+  before the stub had written `pf.pid` ("the pre-flight process is gone": `no pidfile (the stub never
+  ran)`, seen in the bash 3.2 floor phase at 1.19.1 ship time). The suite command now waits for the
+  pidfile, as the other scenario already did. Proven by slowing the stub 2 s: old test 38/1, fixed 39/0.
+
 ### Docs
 
 - The 1.14.0 entry no longer ends with a leftover `(release notes go here)` bullet (its real
