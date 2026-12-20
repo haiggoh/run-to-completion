@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.19.0] — 2026-12-20 — spawn: Herdr whenever it is installed
+
+- (release notes go here)
+
 ## [1.18.1] — 2026-12-19 — spawn: long takeover/terminal commands go through a private script (1024-byte tty limit)
 
 ### Fixed — a takeover/terminal launch with a long command no longer hangs the new window
