@@ -2,7 +2,34 @@
 
 ## [1.19.0] — 2026-12-20 — spawn: Herdr whenever it is installed
 
-- (release notes go here)
+### Changed — `spawn.sh open --surface auto` opens a Herdr tab whenever Herdr is installed
+
+- **A Terminal or unknown parent no longer means a Terminal window.** Terminal windows from
+  takeovers and keyswitch-forced launches pile up and are hard to track (user, 2026-12-19: "herdr
+  is the superior choice … if it's installed"). `--surface auto` from a `terminal` or `none`
+  parent now opens a Herdr tab when `hc` is installed and `hc server status` answers (bounded 5 s).
+  A `desktop` parent still resolves to `desktop`: the caller owns the in-place / draft rung.
+- **No parent terminal id is needed.** The old guard fell back to a Terminal window whenever
+  `HC_TERMINAL_ID` was unset or stale, which is the normal case for a takeover started by a launchd
+  watcher. Probe P-H (2026-12-20): `hc run --no-parent …` opened a tab with the id unset, also from a
+  launchd-like `env -i`; `hc read`/`hc get` showed the output and labels. A live id still lends its
+  `herdr.space`; otherwise the space label is `default`. Not checked by eye: that the tab appears in
+  Herdr.app (needs a person; asked of the user).
+- **Fallbacks stay announced** (never silent): installed but the server does not answer →
+  `FELL_BACK herdr terminal unreachable`; explicit `--surface herdr` without `hc` →
+  `FELL_BACK herdr terminal hc-not-installed`. Herdr absent on `auto` → Terminal, silently (the
+  right behaviour on machines without Herdr). `no-terminal-id` / `stale-terminal-id` are gone.
+- **`hc` is also found at `~/.local/bin/hc`** (a launchd PATH lacks it).
+- `detect` is unchanged (it still describes the PARENT's surface). `lib/spawn/CONTRACT.md` §1 updated.
+- **Callers:** free-agents (`fa-takeover`, vendored kit) picks this up with its next kit vendoring.
+
+### Tests
+- `tests/test_spawn_kit.sh`: 127 passed under `bash`, `/bin/sh` and `/bin/bash` (3.2). 3 cases were
+  retargeted from "Terminal parent → Terminal window" to "Herdr not installed" and 2 from the
+  stale-id fallback; 8 new cases pin the preference, both fallbacks, the `~/.local/bin/hc` lookup
+  and the space rule. 7 deliberate-break mutants (auto stays Terminal, no unreachable FELL_BACK,
+  server status ignored, `~/.local/bin` lookup dropped, terminal id required again, absence
+  announced on the preferred rung, live parent id ignored) each fail their intended case.
 
 ## [1.18.1] — 2026-12-19 — spawn: long takeover/terminal commands go through a private script (1024-byte tty limit)
 
