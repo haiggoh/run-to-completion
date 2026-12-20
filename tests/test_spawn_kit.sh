@@ -51,6 +51,7 @@ if [ "${1:-}" = get ]; then
   printf '{"state":"gone"}\n'; exit 1
 fi
 if [ "${1:-}" = run ]; then [ "${FAKE_HC_RUN_EMPTY:-0}" = 1 ] || echo "tb-new-1"; exit 0; fi
+if [ "${1:-}" = server ]; then exit "${FAKE_HC_SERVER_RC:-0}"; fi   # `hc server status`: 0 = Herdr's server answers
 exit 1
 EOF
 chmod +x "$FB/launchctl" "$FB/hc"
@@ -89,6 +90,17 @@ run_nopy() {
     </dev/null >"$TMP/$_c.out" 2>"$TMP/$_c.err"
   echo $? > "$TMP/$_c.rc"
 }
+# run_nohc <case> "VAR=val ..." -- args... — Herdr NOT installed: no hc on PATH, none in $HOME/.local/bin
+NOHC="$TMP/nohc"; mkdir -p "$NOHC"; cp "$FB/launchctl" "$NOHC/"
+run_nohc() {
+  _c=$1; _e=$2; shift 2; [ "${1:-}" = -- ] && shift
+  SPAWN_SINK="$TMP/$_c.sink"; : > "$SPAWN_SINK"
+  # shellcheck disable=SC2086
+  env -i LC_ALL=C PATH="$NOHC:/usr/bin:/bin" HOME="$TMP/home" SPAWN_SINK="$SPAWN_SINK" \
+    CLAUDE_CONFIG_DIR="$CFG" SPAWN_NOTIFY=0 $_e "$SPAWN" "$@" \
+    </dev/null >"$TMP/$_c.out" 2>"$TMP/$_c.err"
+  echo $? > "$TMP/$_c.rc"
+}
 rc()   { cat "$TMP/$1.rc"; }
 line1() { awk 'NR==1{print; exit}' "$TMP/$1.out"; }
 lastline() { awk 'END{print}' "$TMP/$1.out"; }
@@ -124,15 +136,15 @@ run_env o2 "HC_TERMINAL_ID=tab1" -- open --surface auto --cwd "$W" --title t1 --
 is "herdr env: SPAWNED herdr sink" "SPAWNED herdr sink" "$(lastline o2)"
 is "  sink surface=herdr" "herdr" "$(sink_field o2 surface)"
 has "  sink command is the hc run argv line" "$(sink_field o2 command)" "run --bg --keep --no-parent"
-run_env o3 "TERM_PROGRAM=Apple_Terminal" -- open --surface auto --cwd "$W" --title t1 -- claude -p
-is "terminal env: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline o3)"
+run_nohc o3 "TERM_PROGRAM=Apple_Terminal" -- open --surface auto --cwd "$W" --title t1 -- claude -p
+is "terminal env, Herdr not installed: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline o3)"
 is "  sink surface=terminal" "terminal" "$(sink_field o3 surface)"
 has "  sink command is the AppleScript handed to osascript" "$(sink_field o3 command)" 'do script "'
-run_env o4 "" -- open --surface auto --cwd "$W" --title t1 -- echo hi
-is "none env: auto behaves as terminal" "SPAWNED terminal sink" "$(lastline o4)"
+run_nohc o4 "" -- open --surface auto --cwd "$W" --title t1 -- echo hi
+is "none env, Herdr not installed: auto behaves as terminal" "SPAWNED terminal sink" "$(lastline o4)"
 
 echo "== 2026-12-14: spawn in the parent's OWN terminal app (TERM_PROGRAM mapping) =="
-run_env t1 "TERM_PROGRAM=iTerm.app" -- open --surface auto --cwd "$W" --title t -- claude -p
+run_nohc t1 "TERM_PROGRAM=iTerm.app" -- open --surface auto --cwd "$W" --title t -- claude -p
 is "iTerm.app: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline t1)"
 is "  sink surface=terminal" "terminal" "$(sink_field t1 surface)"
 has "  iTerm2 AppleScript" "$(sink_field t1 command)" 'tell application "iTerm2"'
@@ -192,12 +204,38 @@ PY
 )
 is "desktop command round-trips: URL-decoded folder= realpath, q = prompt bytes" "yes" "$rt3"
 
-echo "== stale herdr falls back to terminal (RF 2) =="
+echo "== herdr needs no parent terminal id: a stale id still opens a tab (probe P-H, 2026-12-20) =="
 run_env s1 "HC_TERMINAL_ID=stale9" -- open --surface herdr --cwd "$W" --title t -- echo hi
-is "line 1: FELL_BACK herdr terminal stale-terminal-id" "FELL_BACK herdr terminal stale-terminal-id" "$(line1 s1)"
-is "final line: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline s1)"
+is "final line: SPAWNED herdr sink (no FELL_BACK)" "SPAWNED herdr sink" "$(lastline s1)"
+is "  line 1 is that same line" "SPAWNED herdr sink" "$(line1 s1)"
 is "  exit 0" "0" "$(rc s1)"
-is "  sink surface=terminal (the fallback)" "terminal" "$(sink_field s1 surface)"
+has "  stale id: the tab goes to the default space" "$(sink_field s1 command)" "herdr.space='default'"
+
+echo "== Herdr whenever it is installed (user 2026-12-19; plan 2026-12-19 task B1) =="
+run_env h1 "TERM_PROGRAM=Apple_Terminal" -- open --surface auto --cwd "$W" --title t -- claude -p
+is "terminal parent, no HC_TERMINAL_ID, Herdr usable: SPAWNED herdr sink" "SPAWNED herdr sink" "$(lastline h1)"
+is "  and it is line 1: the preferred rung prints no FELL_BACK" "SPAWNED herdr sink" "$(line1 h1)"
+is "  sink surface=herdr" "herdr" "$(sink_field h1 surface)"
+has "  default space (no live parent id)" "$(sink_field h1 command)" "herdr.space='default'"
+run_env h2 "" -- open --surface auto --cwd "$W" --title t -- claude -p
+is "unknown parent (none), Herdr usable: herdr" "SPAWNED herdr sink" "$(lastline h2)"
+run_env h3 "TERM_PROGRAM=Apple_Terminal FAKE_HC_SERVER_RC=1" -- open --surface auto --cwd "$W" --title t -- claude -p
+is "Herdr installed but its server is down: FELL_BACK first" "FELL_BACK herdr terminal unreachable" "$(line1 h3)"
+is "  final: SPAWNED terminal sink" "SPAWNED terminal sink" "$(lastline h3)"
+run_nohc h4 "TERM_PROGRAM=Apple_Terminal" -- open --surface auto --cwd "$W" --title t -- claude -p
+is "Herdr not installed: terminal, and NO FELL_BACK line (today's right behaviour elsewhere)" "SPAWNED terminal sink" "$(line1 h4)"
+mkdir -p "$TMP/home2/.local/bin"; cp "$FB/hc" "$TMP/home2/.local/bin/hc"
+SPAWN_SINK="$TMP/h5.sink"; : > "$SPAWN_SINK"
+env -i LC_ALL=C PATH="$NOHC:/usr/bin:/bin" HOME="$TMP/home2" SPAWN_SINK="$SPAWN_SINK" CLAUDE_CONFIG_DIR="$CFG" \
+  SPAWN_NOTIFY=0 TERM_PROGRAM=Apple_Terminal "$SPAWN" open --surface auto --cwd "$W" --title t -- claude -p \
+  </dev/null >"$TMP/h5.out" 2>"$TMP/h5.err"; echo $? > "$TMP/h5.rc"
+is "hc only in \$HOME/.local/bin (a launchd PATH): herdr" "SPAWNED herdr sink" "$(lastline h5)"
+run_env h6 "HC_TERMINAL_ID=tab1" -- open --surface herdr --cwd "$W" --title t -- claude -p
+has "live parent id lends its space" "$(sink_field h6 command)" "herdr.space='sp1'"
+run_env h7 "HC_TERMINAL_ID=tab1" -- open --surface terminal --cwd "$W" --title t -- echo hi
+is "explicit --surface terminal from a Herdr env stays terminal" "SPAWNED terminal sink" "$(lastline h7)"
+run_nohc h8 "" -- open --surface herdr --cwd "$W" --title t -- echo hi
+is "explicit herdr, hc not installed: FELL_BACK herdr terminal hc-not-installed" "FELL_BACK herdr terminal hc-not-installed" "$(line1 h8)"
 
 echo "== no GUI login session (RF 3) =="
 run_env g1 "FAKE_MANAGER=Background" -- open --surface terminal --cwd "$W" --title t -- echo hi
@@ -347,12 +385,12 @@ is "  exit 1" "1" "$(rc n5)"
 run_env n6 "SPAWN_SINK= FAKE_OPEN_LOG=$TMP/n6.open" -- open --surface desktop --cwd "$W" --title t -- claude
 has "desktop: open exit 0 -> SPAWNED desktop draft" "$(lastline n6)" "SPAWNED desktop draft"
 has "  the stub open received the claude:// link" "$(cat "$TMP/n6.open" 2>/dev/null)" "claude://code/new?"
-run_env n7 "SPAWN_NOTIFY= HC_TERMINAL_ID=stale9" -- open --surface herdr --cwd "$W" --title t -- echo hi
-has "SPAWN_NOTIFY at its default: the stale-id notice reaches stderr" "$(cat "$TMP/n7.err")" "spawn notice:"
-run_env n8 "SPAWN_NOTIFY=0 HC_TERMINAL_ID=stale9" -- open --surface herdr --cwd "$W" --title t -- echo hi
+run_env n7 "SPAWN_NOTIFY= FAKE_HC_SERVER_RC=1" -- open --surface herdr --cwd "$W" --title t -- echo hi
+has "SPAWN_NOTIFY at its default: the unreachable-Herdr notice reaches stderr" "$(cat "$TMP/n7.err")" "spawn notice:"
+run_env n8 "SPAWN_NOTIFY=0 FAKE_HC_SERVER_RC=1" -- open --surface herdr --cwd "$W" --title t -- echo hi
 lacks "SPAWN_NOTIFY=0: stderr carries no notice" "$(cat "$TMP/n8.err")" "spawn notice:"
 run_env n9 "" -- open --surface herdr --cwd "$W" --title t -- echo hi
-is "herdr requested with HC_TERMINAL_ID unset: first line names no-terminal-id" "FELL_BACK herdr terminal no-terminal-id" "$(line1 n9)"
+is "herdr requested with HC_TERMINAL_ID unset: opens herdr, no FELL_BACK (the id was never needed)" "SPAWNED herdr sink" "$(line1 n9)"
 run_env n10 "CLAUDE_CODE_ENTRYPOINT=claude-desktop-3p HC_TERMINAL_ID=tab1" -- detect
 is "detect order: desktop wins even with a live HC_TERMINAL_ID" "desktop" "$(cat "$TMP/n10.out")"
 # pretrust exit 4 (unparseable config) reaches the caller as write-failed, in both modes

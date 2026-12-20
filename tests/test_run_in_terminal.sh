@@ -119,7 +119,7 @@ echo "== --surface (native-surface spawning) =="
 # Fenced: SPAWN_SINK (the kit acts on nothing), stub hc + launchctl on PATH, fake osascript for Terminal.
 unset HC_TERMINAL_ID CLAUDE_CODE_ENTRYPOINT
 printf '#!/bin/sh\n[ "${1:-}" = managername ] && printf "%%s\\n" "${FAKE_MANAGER:-Aqua}"\nexit 0\n' > "$FAKEBIN/launchctl"
-printf '#!/bin/sh\nif [ "${1:-}" = get ]; then [ "${2:-}" = tab1 ] && { printf "{\\"state\\":\\"live\\",\\"labels\\":{\\"herdr.space\\":\\"sp1\\"}}\\n"; exit 0; }; exit 1; fi\n[ "${1:-}" = run ] && { echo tb-1; exit 0; }\nexit 1\n' > "$FAKEBIN/hc"
+printf '#!/bin/sh\nif [ "${1:-}" = get ]; then [ "${2:-}" = tab1 ] && { printf "{\\"state\\":\\"live\\",\\"labels\\":{\\"herdr.space\\":\\"sp1\\"}}\\n"; exit 0; }; exit 1; fi\n[ "${1:-}" = run ] && { echo tb-1; exit 0; }\n[ "${1:-}" = server ] && exit 0\nexit 1\n' > "$FAKEBIN/hc"
 chmod +x "$FAKEBIN/launchctl" "$FAKEBIN/hc"
 export SPAWN_HC_BIN="$FAKEBIN/hc" SPAWN_NOTIFY=0
 sinkrun() { local c=$1; shift; : > "$TMP/$c.sink"; SPAWN_SINK="$TMP/$c.sink" run "$c" "$@"; }
@@ -140,7 +140,7 @@ check $r "the Herdr command carries the command, the banner and the session-iden
 HC_TERMINAL_ID=tab1 sinkrun sfd --surface herdr --command 'echo hi'
 r=0; [ "$(rc sfd)" = 0 ] && grep -q '^SPAWNED herdr' "$TMP/sfd.out" && grep -q '^OPENED' "$TMP/sfd.out" || r=1; check $r "herdr without --verify reports OPENED, cannot confirm"
 sinkrun sfh --surface herdr --command 'echo hi' --verify "$(VF sfh)"
-r=0; grep -q '^FELL_BACK herdr terminal no-terminal-id' "$TMP/sfh.out" || r=1; check $r "explicit herdr outside a Herdr terminal falls back to Terminal, announced"
+r=0; grep -q '^SPAWNED herdr' "$TMP/sfh.out" && ! grep -q '^FELL_BACK' "$TMP/sfh.out" || r=1; check $r "explicit herdr needs no parent terminal id (probe P-H, 1.19.0): opens a tab, no FELL_BACK"
 HC_TERMINAL_ID=tab1 sinkrun sfe --command 'sudo true' --verify "$(VF sfe)"
 r=0; [ "$(rc sfe)" = 0 ] && grep -q '^SPAWNED herdr' "$TMP/sfe.out" && [ ! -e "$TMP/sfe.osa" ] || r=1
 check $r "auto inside a verified Herdr terminal opens a Herdr tab"
