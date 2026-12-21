@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.20.1] — 2026-12-21 — spawn: the osascript empty-stderr && line can no longer become a silent early-exit
+
+### Fixed — lib/spawn hardening
+
+- `spawn.sh`'s `[ -s "$_oerr" ] && sed …` returned 1 whenever osascript failed WITHOUT stderr —
+  harmless under `set -u` today (the kit suite passed both ways), a silent function exit the day
+  `set -e` is armed or the line is repositioned last. Explicit `if`, byte-identical behaviour.
+  Found by the free-agents 0.88.2 review dispatch against the vendored copy and fixed HERE,
+  upstream — a vendored kit is never hand-edited (mutation receipt: arming `set -e` turns the
+  kit suite red on the terminal-path tests; hardened restore 133/0).
+
 ## [1.20.0] — 2026-12-21 — the spawn kit lets the caller pick the Herdr space
 
 ### Added — `spawn.sh open --space NAME`
