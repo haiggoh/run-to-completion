@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.20.0] — 2026-12-21 — the spawn kit lets the caller pick the Herdr space
+
+### Added — `spawn.sh open --space NAME`
+
+- **A caller can now choose the Herdr space a tab opens in.** Until now the space was the live
+  parent terminal's `herdr.space`, else `default`, so every automatic takeover landed in one
+  space. `--space NAME` (herdr surface only, ignored on terminal/desktop) overrides both. An empty
+  value, or one starting with `-`, is refused with exit 2 and a message naming the flag.
+  `tests/test_spawn_kit.sh` grew 3 checks that fail without it, a control that the inherited space
+  still applies without the flag, and two refusal checks; `lib/spawn/CONTRACT.md` documents it.
+- Motivation (user 2026-12-21): free-agents' free-session takeovers should open in their own
+  `free` space, apart from keyswitched ones. free-agents re-vendors this kit and passes the flag.
+
 ## [1.19.1] — 2026-12-20 — launch-claude-session suite is hermetic; stray 1.14.0 placeholder removed
 
 ### Fixed — the gate no longer fails when it is run from inside a gateway session
