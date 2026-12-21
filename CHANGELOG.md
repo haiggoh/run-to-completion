@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.19.2] — 2026-12-21 — terminal-handoff: --verify predicates assert growth or an artifact, not existence
+
+### Docs
+
+- **`skills/terminal-handoff/SKILL.md`: a `--verify` predicate must prove the EFFECT, not an
+  artifact's existence (obs 0304).** The launcher creates the transcript even when the session
+  dies seconds later at a trust prompt, so bare existence (`test -f`, `find -name`, `grep -rl`)
+  passes on a corpse; the doc now requires growth or a downstream artifact (e.g. a size
+  threshold on the transcript), and the launch-claude-session verdicts line gains "a verify
+  that passed on a corpse proves nothing either".
+- **Lane/catalog verification is not generation.** A model can be catalog-listed yet refuse
+  every real payload (measured 2026-12-21: a free-tier 402 "too large for this model's free
+  per-minute token limit" on a full-stack prompt while `--verify <alias>` passed).
+
 ## [1.19.1] — 2026-12-20 — launch-claude-session suite is hermetic; stray 1.14.0 placeholder removed
 
 ### Fixed — the gate no longer fails when it is run from inside a gateway session

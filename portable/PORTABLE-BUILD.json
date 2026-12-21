@@ -136,7 +136,7 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "cbf35ab490ad3a2c2d023778ea622afb5118c5b80e481408b97313caf5615e38",
+    ".claude-plugin/plugin.json": "156a6a5af89377ab3cfb74ceee425d437f936c103987044eff47f3eca45baf19",
     "hooks/check-tag-visibility.py": "15fcb5fffbcf5563643edfa8b2f41c8f00006e2dd5a8960d3aa909ac1e39b6e3",
     "hooks/hooks.json": "c8934e1793d3f85e66ef7a45ccdc645f551421bd75384c2b33b28e723baf4588",
     "hooks/nudge.sh": "9ccebd311192950f292aca03410ce6ef24eba69f220cf1e02c9e323946926e0f",
@@ -154,12 +154,12 @@
     "skills/run-to-completion/SKILL.md": "51753ca3d9b8584182462be1c0c815904418d90442b698e4624b634f3fbdc3a9",
     "skills/ship-config/SKILL.md": "de168c0318c442361a1d57df3cf45b01990bd4d370ff626175282abf023c0908",
     "skills/ship-it/SKILL.md": "b442a7d33e9037b3c18d59988b9747c44fd82005c3a5164a20356c7bc873da12",
-    "skills/terminal-handoff/SKILL.md": "2fd225b0c4ae1aee0ea5d931caf858a6d37a1378da44fe0b0432f5db5fd016ad",
+    "skills/terminal-handoff/SKILL.md": "77cf77778f0c0744a3c35eb1bfd81d6e699e5c0ec230a774b14fe724307bd40e",
     "skills/triage-for-autonomy/SKILL.md": "ad8acd73bfe3018711658bbb9f710e253b41011ef654ba0b376c36315ea77790",
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "0cd118b1055741bdebe72f90e516a6ac21d5cac9",
+  "source_commit": "8a8155056f180d72da836f1c44a2c6899e682049",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }
