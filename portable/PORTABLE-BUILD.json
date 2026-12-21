@@ -159,7 +159,7 @@
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "cd5052c9318dc520d8ea8b2a6ee028f2fdaacd7a",
+  "source_commit": "8d33a3a3e1dfec4bc8e97131e37c7d67835b0ffe",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }
