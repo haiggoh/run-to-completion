@@ -13,6 +13,17 @@
 - Motivation (user 2026-12-21): free-agents' free-session takeovers should open in their own
   `free` space, apart from keyswitched ones. free-agents re-vendors this kit and passes the flag.
 
+### Fixed — the gate no longer runs the load_sensitive python kits
+
+- **`tests/test_python_kits.sh` deselects the marked load_sensitive kits** (`-m 'not load_sensitive'`),
+  and a new `tests/conftest.py` registers the mark. The mark moved here from free-agents
+  2026-12-13 with the watch kit, but its consumer did not: the gate's python-kit bridge ran
+  `tests/test_watch_until.py` unfiltered and the mark was unregistered. Under the gate's 12-way
+  parallel load the whole module is wall-clock — each loaded run failed a DIFFERENT test in it,
+  and the 1.20.0 ship gate died on `RefsChange::test_refs_change_detects_push` (313s for 46
+  tests; its 10s deadline expired before the fixture's push landed). A direct manual pytest
+  still runs everything. Guarded by `tests/test_load_sensitive_deselect.sh`.
+
 ## [1.19.1] — 2026-12-20 — launch-claude-session suite is hermetic; stray 1.14.0 placeholder removed
 
 ### Fixed — the gate no longer fails when it is run from inside a gateway session

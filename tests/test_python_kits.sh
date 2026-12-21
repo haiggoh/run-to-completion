@@ -22,4 +22,8 @@ else
   echo "  FAIL no pytest (set RTC_PYTEST, or install pytest: pipx install pytest)" >&2
   exit 1
 fi
-"${PYTEST[@]}" -q -p no:cacheprovider "$ROOT/tests/test_pretrust.py" "$ROOT/tests/test_watch_until.py"
+# -m: the load_sensitive kits flake under the gate's own parallel load (test_watch_until.py
+# header, 0.57.3; the 1.20.0 ship gate died on it) — a direct manual pytest without -m runs all.
+# -m: the load_sensitive kits flake under the gate's own parallel load (test_watch_until.py
+# header, 0.57.3; the 1.20.0 ship gate died on it) — a direct manual pytest without -m runs all.
+"${PYTEST[@]}" -q -p no:cacheprovider -m "not load_sensitive" "$ROOT/tests/test_pretrust.py" "$ROOT/tests/test_watch_until.py"
