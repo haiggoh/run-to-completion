@@ -21,6 +21,14 @@ run-in-terminal --command "<cmd>" --verify '<shell test that passes only once it
 - Verdicts: `VERIFIED after Ns` (exit 0) · `NOT_VERIFIED` (timed out, exit 1 — the user may
   have walked away; say so) · `EXITED_EARLY` + the window's last lines with tokens masked
   (exit 1) · `OPENED` (no `--verify`: it only proves the window is running).
+- **The predicate must prove the EFFECT, not an artifact's existence (obs 0304).** The
+  launcher creates the transcript even when the session dies seconds later at a trust
+  prompt — bare existence (`test -f`, `find -name`, `grep -rl`) passes on a corpse. Assert
+  growth or a downstream artifact: e.g. `[ "$(stat -f %z "$s")" -gt 4000 ]` on the
+  transcript, or the session's own first-write marker. A lane/catalog check is not
+  generation either: a model can be catalog-listed yet refuse every real payload (measured:
+  free-tier 402 "too large for this model's free per-minute token limit" on a full-stack
+  prompt).
 - Tell the user, in your reply, what the window is waiting for (their password, a login).
 
 ## `launch-claude-session` — a new interactive Claude session, proven started
@@ -42,7 +50,8 @@ The route is LEARNED from how the calling session was launched, never configured
 Verdicts: `STARTED pid=… session=… route=… lane=<host>` (the session on the opened window's
 tty, never a parallel one), then `REPLIED` when a prompt was given and a real reply arrived —
 an API error does not count (exit 0). `NOT_STARTED`, `NO_REPLY`, `SESSION_EXITED` (exit 1). A window that opened proves
-nothing — report the verdict line, not "launched".
+nothing — report the verdict line, not "launched". A verify that passed on a corpse
+proves nothing either: re-check a launch with a growth predicate before trusting it.
 
 The target folder is pre-trusted first (`PRE_TRUSTED` / `ALREADY_TRUSTED`), so the window cannot
 stall at Claude Code's trust prompt; `--no-pre-trust` leaves that prompt to the user.

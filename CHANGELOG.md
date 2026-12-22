@@ -1,5 +1,68 @@
 # Changelog
 
+## [1.20.2] — 2026-12-22 — the load_sensitive mark is per-test
+
+### Fixed — the gate deselects only the wall-clock tests
+
+- **1.20.0's gate filter deselected the WHOLE `tests/test_watch_until.py` module from every
+  ship gate (26 tests) — 1.20.2 restores 18 of them.** The module-level `pytestmark` (0.57.3)
+  is gone; the mark stays per-test on the by-design wall-clock consumers: deadline-to-expiry
+  (git-tag absent), the three stall-window tests, and 0.57.3's three named failures
+  (help-never-polls, refs-change-detects-push, self-test-exit0). The gate's python-kit bridge
+  now reads **38 passed, 8 deselected**. Found in the post-1.20.0 adversarial review (the
+  source session, resumed by the user for exactly that review); the narrowing was approved
+  verbatim. Guard updated to the narrowed contract and mutation-checked (a restored
+  module-level mark turns it red).
+
+## [1.20.1] — 2026-12-21 — spawn: the osascript empty-stderr && line can no longer become a silent early-exit
+
+### Fixed — lib/spawn hardening
+
+- `spawn.sh`'s `[ -s "$_oerr" ] && sed …` returned 1 whenever osascript failed WITHOUT stderr —
+  harmless under `set -u` today (the kit suite passed both ways), a silent function exit the day
+  `set -e` is armed or the line is repositioned last. Explicit `if`, byte-identical behaviour.
+  Found by the free-agents 0.88.2 review dispatch against the vendored copy and fixed HERE,
+  upstream — a vendored kit is never hand-edited (mutation receipt: arming `set -e` turns the
+  kit suite red on the terminal-path tests; hardened restore 133/0).
+
+## [1.20.0] — 2026-12-21 — the spawn kit lets the caller pick the Herdr space
+
+### Added — `spawn.sh open --space NAME`
+
+- **A caller can now choose the Herdr space a tab opens in.** Until now the space was the live
+  parent terminal's `herdr.space`, else `default`, so every automatic takeover landed in one
+  space. `--space NAME` (herdr surface only, ignored on terminal/desktop) overrides both. An empty
+  value, or one starting with `-`, is refused with exit 2 and a message naming the flag.
+  `tests/test_spawn_kit.sh` grew 3 checks that fail without it, a control that the inherited space
+  still applies without the flag, and two refusal checks; `lib/spawn/CONTRACT.md` documents it.
+- Motivation (user 2026-12-21): free-agents' free-session takeovers should open in their own
+  `free` space, apart from keyswitched ones. free-agents re-vendors this kit and passes the flag.
+
+### Fixed — the gate no longer runs the load_sensitive python kits
+
+- **`tests/test_python_kits.sh` deselects the marked load_sensitive kits** (`-m 'not load_sensitive'`),
+  and a new `tests/conftest.py` registers the mark. The mark moved here from free-agents
+  2026-12-13 with the watch kit, but its consumer did not: the gate's python-kit bridge ran
+  `tests/test_watch_until.py` unfiltered and the mark was unregistered. Under the gate's 12-way
+  parallel load the whole module is wall-clock — each loaded run failed a DIFFERENT test in it,
+  and the 1.20.0 ship gate died on `RefsChange::test_refs_change_detects_push` (313s for 46
+  tests; its 10s deadline expired before the fixture's push landed). A direct manual pytest
+  still runs everything. Guarded by `tests/test_load_sensitive_deselect.sh`.
+
+## [1.19.2] — 2026-12-21 — terminal-handoff: --verify predicates assert growth or an artifact, not existence
+
+### Docs
+
+- **`skills/terminal-handoff/SKILL.md`: a `--verify` predicate must prove the EFFECT, not an
+  artifact's existence (obs 0304).** The launcher creates the transcript even when the session
+  dies seconds later at a trust prompt, so bare existence (`test -f`, `find -name`, `grep -rl`)
+  passes on a corpse; the doc now requires growth or a downstream artifact (e.g. a size
+  threshold on the transcript), and the launch-claude-session verdicts line gains "a verify
+  that passed on a corpse proves nothing either".
+- **Lane/catalog verification is not generation.** A model can be catalog-listed yet refuse
+  every real payload (measured 2026-12-21: a free-tier 402 "too large for this model's free
+  per-minute token limit" on a full-stack prompt while `--verify <alias>` passed).
+
 ## [1.19.1] — 2026-12-20 — launch-claude-session suite is hermetic; stray 1.14.0 placeholder removed
 
 ### Fixed — the gate no longer fails when it is run from inside a gateway session

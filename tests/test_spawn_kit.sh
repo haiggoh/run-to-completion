@@ -438,5 +438,18 @@ run_env lg4 "TERM_PROGRAM=Apple_Terminal SPAWN_TRAMPOLINE_DIR=$TMP/no/such/dir" 
 is "long argv but the script cannot be written: FAILED, never the truncating long line" "FAILED terminal trampoline-unwritable" "$(lastline lg4)"
 is "  exit 1" "1" "$(rc lg4)"
 
+echo "== --space NAME: the caller picks the Herdr space (user 2026-12-21: free takeovers in 'free') =="
+run_env sp1 "HC_TERMINAL_ID=stale9" -- open --surface herdr --cwd "$W" --title t --space free -- echo hi
+is "--space free: SPAWNED herdr sink" "SPAWNED herdr sink" "$(lastline sp1)"
+has "  the tab goes to the named space" "$(sink_field sp1 command)" "herdr.space='free'"
+run_env sp2 "HC_TERMINAL_ID=tab1" -- open --surface herdr --cwd "$W" --title t --space free -- echo hi
+has "  explicit --space beats the live parent's space (sp1)" "$(sink_field sp2 command)" "herdr.space='free'"
+run_env sp3 "HC_TERMINAL_ID=tab1" -- open --surface herdr --cwd "$W" --title t -- echo hi
+has "  control: without --space the parent's space is still inherited" "$(sink_field sp3 command)" "herdr.space='sp1'"
+run_env sp4 "HC_TERMINAL_ID=tab1" -- open --surface herdr --cwd "$W" --title t --space "" -- echo hi
+is "--space with an empty value is refused (exit 2)" "2" "$(rc sp4)"
+run_env sp5 "HC_TERMINAL_ID=tab1" -- open --surface herdr --cwd "$W" --title t --space -- echo hi
+is "--space with no value at all is refused (exit 2)" "2" "$(rc sp5)"
+
 printf '\npassed %d, failed %d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
