@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.20.2] — 2026-12-22 — the load_sensitive mark is per-test
+
+### Fixed — the gate deselects only the wall-clock tests
+
+- **1.20.0's gate filter deselected the WHOLE `tests/test_watch_until.py` module from every
+  ship gate (26 tests) — 1.20.2 restores 18 of them.** The module-level `pytestmark` (0.57.3)
+  is gone; the mark stays per-test on the by-design wall-clock consumers: deadline-to-expiry
+  (git-tag absent), the three stall-window tests, and 0.57.3's three named failures
+  (help-never-polls, refs-change-detects-push, self-test-exit0). The gate's python-kit bridge
+  now reads **38 passed, 8 deselected**. Found in the post-1.20.0 adversarial review (the
+  source session, resumed by the user for exactly that review); the narrowing was approved
+  verbatim. Guard updated to the narrowed contract and mutation-checked (a restored
+  module-level mark turns it red).
+
 ## [1.20.1] — 2026-12-21 — spawn: the osascript empty-stderr && line can no longer become a silent early-exit
 
 ### Fixed — lib/spawn hardening
