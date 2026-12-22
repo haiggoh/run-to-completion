@@ -27,14 +27,13 @@ from pathlib import Path
 
 import pytest
 
-# 0.57.3: the WHOLE module is load-sensitive — every failure it has produced in gate runs
-# (2026-11-13: CliContract::test_help_never_polls bound, RefsChange::test_refs_change_detects_push
-# ls-remote polling, CliContract::test_self_test_exit0 subprocess timeout) is wall-clock under
-# the gate's 12-way load, and each gate run fails a DIFFERENT one. Module-level mark, like the
-# 0.56.13 marks on test_la_evict_ports.py. The consumer moved here too (1.20.0): the python-kit
-# bridge test_python_kits.sh deselects it (-m 'not load_sensitive', registered in
+# 0.57.3: every failure this module produced in gate runs (2026-11-13: CliContract::test_help_never_polls
+# bound, RefsChange::test_refs_change_detects_push ls-remote polling, CliContract::test_self_test_exit0
+# subprocess timeout) is wall-clock under the gate's 12-way load, and each loaded run failed a DIFFERENT
+# one. 1.20.2: the mark is PER-TEST — only the by-design wall-clock consumers carry it (deadline-to-expiry,
+# stall windows, the 0.57.3 three); the detect-fast and pure-CLI tests gate again. The gate's python-kit
+# bridge (test_python_kits.sh) deselects the marked ones (-m 'not load_sensitive', registered in
 # tests/conftest.py); a direct manual pytest still executes everything.
-pytestmark = pytest.mark.load_sensitive
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "lib" / "watch" / "watch-until"   # the watch kit (moved from free-agents 2026-12-13)
@@ -100,6 +99,7 @@ class GitTagPredicate(unittest.TestCase):
                 self.assertTrue(out.startswith("DETECTED"), out)
                 self.assertIn(tag, out)
 
+    @pytest.mark.load_sensitive  # runs a deadline to expiry — wall-clock by design
     def test_git_tag_absent_times_out_exit1(self):
         with tempfile.TemporaryDirectory() as tmp:
             _remote, clone = make_remote_with_clone(tmp)
@@ -221,6 +221,7 @@ class FileRegexStall(unittest.TestCase):
     never stalls. The >=30m floor stays on --session-progress only (obs 0237): a log's silence
     is a wake-up signal — the kill lives in the ship watchdog, not here."""
 
+    @pytest.mark.load_sensitive  # stall window — wall-clock by design
     def test_probe_stall_fires_and_controls_hold(self):
         mod = load_module()
         with tempfile.TemporaryDirectory() as tmp:
@@ -249,6 +250,7 @@ class FileRegexStall(unittest.TestCase):
             p3 = cpr(t0 + 120)
             self.assertFalse(p3.detected or p3.stall, repr(p3))
 
+    @pytest.mark.load_sensitive  # stall window — wall-clock by design
     def test_cli_file_regex_stall_exit4_on_silent_log(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "ship.log"
@@ -266,6 +268,7 @@ class FileRegexStall(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("--stall", r.stderr)
 
+    @pytest.mark.load_sensitive  # stall window — wall-clock by design
     def test_cli_file_regex_match_with_stall_is_detected_exit0(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "ship.log"
@@ -363,6 +366,7 @@ class SessionProgress(unittest.TestCase):
             self.assertEqual(r2.returncode, 1, r2.stdout)
             self.assertTrue(r2.stdout.startswith("TIMEOUT"), r2.stdout)
 
+    @pytest.mark.load_sensitive  # stall window — wall-clock by design
     def test_session_stall_exit4_with_proxy_diagnosis(self):
         with tempfile.TemporaryDirectory() as tmp:
             sid = "sess-stall-1"
@@ -432,6 +436,7 @@ class Backoff(unittest.TestCase):
 
 
 class CliContract(unittest.TestCase):
+    @pytest.mark.load_sensitive  # 0.57.3: the bound is wall-clock under load
     def test_help_never_polls(self):
         t0 = time.monotonic()
         r = run_watch(["--help"])
@@ -475,6 +480,7 @@ class CliContract(unittest.TestCase):
             self.assertEqual(len(lines2), 1, f"exactly one verdict line, got: {r2.stdout!r}")
             self.assertTrue(lines2[0].startswith("TIMEOUT"), lines2[0])
 
+    @pytest.mark.load_sensitive  # 0.57.3: subprocess timeout is wall-clock under load
     def test_self_test_exit0(self):
         r = run_watch(["--self-test"], timeout=90)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

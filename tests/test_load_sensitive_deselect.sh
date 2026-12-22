@@ -31,9 +31,10 @@ n_all=$("${PT[@]}" -q -p no:cacheprovider --collect-only "$WU" 2>/dev/null | gre
 if [ "${n_all:-0}" -gt 0 ]; then ok "control: the marked module collects tests ($n_all)"; else bad "control: the marked module collects tests" "> 0" "${n_all:-0} — the filter below would be vacuous"; fi
 
 "${PT[@]}" -q -p no:cacheprovider --collect-only -m "not load_sensitive" "$WU" >"$TMP/filt.out" 2>"$TMP/filt.err"; frc=$?
-desel=$(grep -oE '[0-9]+ deselected' "$TMP/filt.out" 2>/dev/null); desel=${desel%% *}
-is "collect-only with the filter: no tests collected (rc 5)" "5" "$frc"
-is "the filter deselects every collected test" "$n_all" "${desel:-0}"
+n_filt=$(grep -c "::" "$TMP/filt.out" 2>/dev/null)
+is "collect-only with the filter: clean exit (tests still gate)" "0" "$frc"
+if [ "${n_filt:-0}" -gt 0 ]; then ok "the unmarked tests gate again ($n_filt of $n_all)"; else bad "the unmarked tests gate again" "> 0 collected" "${n_filt:-0} — the module is still fully marked"; fi
+if grep -q "test_refs_change_detects_push\|test_self_test_exit0" "$TMP/filt.out" 2>/dev/null; then bad "the marked wall-clock tests stay out of the gate" "absent from the filtered collect" "present"; else ok "the marked wall-clock tests stay out of the gate (refs-change, self-test)"; fi
 is "  and the mark is registered (no unknown-mark warning)" "0" "$(cat "$TMP/filt.out" "$TMP/filt.err" 2>/dev/null | grep -c UnknownMark)"
 
 summary
