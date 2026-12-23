@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.20.3] — 2026-12-23 — fix: launch-claude-session never inherits a keyless remote gateway URL
+
+### Fixed — a window launched from Claude Desktop started "Not logged in"
+
+- **The cause:** `has_route` counted `ANTHROPIC_BASE_URL` alone as a complete route. Claude
+  Desktop's Code tab carries a remote gateway URL but supplies its key out of band, so
+  `--route auto` / `--route inherit` copied the URL without a key and the new window printed
+  "Not logged in · Please run /login" (2026-12-21 routing probe: `STARTED`, then `NO_REPLY`).
+- **Now:** a base URL with no key or token beside it counts as a route only on loopback (the
+  token-less local proxy that rule protects). A keyless REMOTE URL makes `auto` and `inherit`
+  refuse with the reason and name the two routes that work there: `--route launcher` and
+  `--route login`. The fix is in the shared `has_route`, so every route decision gets it; the
+  `JOYIA_KEYSWITCH_SESSION` special case remains for its own launcher mirror.
+- Tests: a remote-URL-only fixture classifies as `kind=none`; `auto` and `inherit` refuse naming
+  "no key"; an explicit `--route login` still works (control). All three new cases seen RED first.
+
 ## [1.20.2] — 2026-12-22 — the load_sensitive mark is per-test
 
 ### Fixed — the gate deselects only the wall-clock tests

@@ -136,7 +136,7 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "c762b018683f0b11f194a520c89261de0a39d5109e173861552fc3da292c468e",
+    ".claude-plugin/plugin.json": "18fe2331506bda348d87f682f8675eadd7aadaab52bbf605f765042b4ba48078",
     "hooks/check-tag-visibility.py": "15fcb5fffbcf5563643edfa8b2f41c8f00006e2dd5a8960d3aa909ac1e39b6e3",
     "hooks/hooks.json": "c8934e1793d3f85e66ef7a45ccdc645f551421bd75384c2b33b28e723baf4588",
     "hooks/nudge.sh": "9ccebd311192950f292aca03410ce6ef24eba69f220cf1e02c9e323946926e0f",
@@ -159,7 +159,7 @@
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "957a76c7ba31658e29bff13644bf5e0d91c0ca58",
+  "source_commit": "a43ea60aea46bf1cf8a7a91da86df735983d704e",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }
