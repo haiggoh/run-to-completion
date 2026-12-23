@@ -1,20 +1,11 @@
 # Changelog
 
-## [1.20.3] — 2026-12-23 — fix: launch-claude-session never inherits a keyless remote gateway URL
+## [1.20.3] — 2026-12-23 — tag-existence probes use output emptiness, not --exit-code after the repo arg
 
-### Fixed — a window launched from Claude Desktop started "Not logged in"
+### Fixed — tag-collision preflight no longer aborts on a git 2.56.1 quirk
 
-- **The cause:** `has_route` counted `ANTHROPIC_BASE_URL` alone as a complete route. Claude
-  Desktop's Code tab carries a remote gateway URL but supplies its key out of band, so
-  `--route auto` / `--route inherit` copied the URL without a key and the new window printed
-  "Not logged in · Please run /login" (2026-12-21 routing probe: `STARTED`, then `NO_REPLY`).
-- **Now:** a base URL with no key or token beside it counts as a route only on loopback (the
-  token-less local proxy that rule protects). A keyless REMOTE URL makes `auto` and `inherit`
-  refuse with the reason and name the two routes that work there: `--route launcher` and
-  `--route login`. The fix is in the shared `has_route`, so every route decision gets it; the
-  `JOYIA_KEYSWITCH_SESSION` special case remains for its own launcher mirror.
-- Tests: a remote-URL-only fixture classifies as `kind=none`; `auto` and `inherit` refuse naming
-  "no key"; an explicit `--route login` still works (control). All three new cases seen RED first.
+- `rtc-ship.sh`'s tag-existence probe used `git ls-remote origin --exit-code refs/tags/<tag>` — with the flag AFTER the repository argument, git 2.56.1 silently ignores `--exit-code` and returns 0 even for a MISSING ref, so a ship run wrongly believed a tag already existed and aborted. Two prior ship runs (free-agents 0.98.x cycle) failed this way.
+- The probe now uses output emptiness — `[ -n "$(git ls-remote origin refs/tags/<tag>)" ]` — which is unambiguous: empty output means the tag does not exist. `rtc-ship.sh`'s own ls-remote calls (lines 2008/2046) already used the flags-before-the-repo form deliberately; this change aligns the help text (bin/rtc-ship.sh --help block and skills/ship-it/SKILL.md) with the code, and the probe guidance now lives next to the calls it governs.
 
 ## [1.20.2] — 2026-12-22 — the load_sensitive mark is per-test
 

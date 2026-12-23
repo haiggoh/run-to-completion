@@ -93,6 +93,12 @@ the verdicts. It does not re-implement any loop step.
 
 ## Rules that still apply
 
+- **A hand-rolled pre-launch tag guard probes existence by OUTPUT EMPTINESS** —
+  `[ -n "$(git ls-remote origin refs/tags/<tag>)" ]` — never `git ls-remote origin --exit-code
+  <ref>`: with the flag after the repository argument git silently ignores it and returns 0 for
+  a MISSING ref too (git 2.56.1, measured 2026-12-21: two ship runs falsely aborted on it,
+  driving an unnecessary version renumber). Flags BEFORE the repo arg work — rtc-ship's own
+  ls-remote calls use that form — but the emptiness probe is position-safe; prefer it.
 - **Dogfooding a hook change (obs 0194):** feed the INSTALLED script the hook's stdin JSON as
   the verdict — the shipping session's own live calls still hit the PRE-install hook, so a
   pass/fail there is no verdict; the real end-to-end check is a FRESH session

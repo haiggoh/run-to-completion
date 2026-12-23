@@ -29,6 +29,12 @@
 #   rtc-ship.sh --policy-missing               print the ship-policy keys the repo's rtc-ship.json
 #                   has not set (template values do not count) and exit — ship-config onboarding
 #                   asks exactly these, once
+#   Pre-launch tag-collision checks belong here, not in hand-rolled guards: probe existence
+#               with OUTPUT EMPTINESS - [ -n "$(git ls-remote origin refs/tags/<tag>)" ] - never
+#               with --exit-code placed AFTER the repository argument: git silently ignores the
+#               flag there and returns 0 for a missing ref too (git 2.56.1, measured 2026-12-21:
+#               two ship runs falsely aborted on it). Flags BEFORE the repo arg work - this
+#               script's own ls-remote calls (lines 2008/2046) use that form deliberately.
 #   rtc-ship.sh --mode <m> <worktree-dir> [version "<title>"]   override the configured
 #                   release_mode for THIS run (any position): branch-backup / dev-push take only
 #                   the worktree (no version/title args); pre-release / full-ship take today's
