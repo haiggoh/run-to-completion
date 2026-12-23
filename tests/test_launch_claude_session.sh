@@ -42,6 +42,7 @@ lcs() {
 	( for v in $(env | cut -d= -f1 | grep -E '^(ANTHROPIC_|CLAUDE_CODE_USE_|CLOUD_ML_REGION$|VERTEX_REGION_|OPENAI_|AWS_)'); do unset "$v"; done
 	  if [ "$cr" = yes ]; then export ANTHROPIC_AUTH_TOKEN="$SECRET" ANTHROPIC_BASE_URL=https://gw.example.test/v1; fi
 	  if [ "$cr" = url ]; then export ANTHROPIC_BASE_URL=http://localhost:4141; fi
+	  if [ "$cr" = remoteurl ]; then export ANTHROPIC_BASE_URL=https://llmgw.example.test; fi
 	  if [ "$cr" = labels ]; then export ANTHROPIC_CUSTOM_MODEL_OPTION=x ANTHROPIC_CUSTOM_MODEL_OPTION_NAME=y; fi
 	  LCS_TEST_ANCESTRY_JSON="$TMP/anc-$anc.json" LCS_TEST_LOGIN_CLEAN="$li" "$BIN" --cwd "$TMP/work" "$@" ) \
 		> "$TMP/$c.out" 2> "$TMP/$c.err"; echo $? > "$TMP/$c.rc"
@@ -57,6 +58,14 @@ lcs unk direct false yes --bogus
 r=0; [ "$(rc unk)" = 2 ] && grep -q -- '--bogus' "$TMP/unk.err" || r=1; check $r "unknown flag exits 2 naming it"
 lcs rbad direct false yes --route sideways
 r=0; [ "$(rc rbad)" = 2 ] && grep -q 'sideways' "$TMP/rbad.err" || r=1; check $r "unknown --route exits 2 naming it"
+
+echo "== a remote gateway URL with no key in the env (Claude Desktop) never spawns a logged-out child =="
+lcs gapauto direct false remoteurl --dry-run
+r=0; [ "$(rc gapauto)" = 2 ] && grep -q 'no key' "$TMP/gapauto.err" || r=1; check $r "--route auto refuses, naming the missing key (exit 2)"
+lcs gapinh direct false remoteurl --route inherit --dry-run
+r=0; [ "$(rc gapinh)" = 2 ] && grep -q 'no key' "$TMP/gapinh.err" || r=1; check $r "--route inherit refuses, naming the missing key (exit 2)"
+lcs gaplog direct true remoteurl --route login --dry-run
+r=0; [ "$(rc gaplog)" = 0 ] || r=1; check $r "control: an explicit --route login still works there"
 
 echo "== route-info =="
 lcs info wrap false yes --route-info

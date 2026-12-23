@@ -41,11 +41,23 @@ CREDENTIAL_VARS = re.compile(r'^(ANTHROPIC_[A-Z0-9_]+|CLAUDE_CODE_USE_(VERTEX|BE
 # count as a route: they made `--route auto` pick `inherit` over a learned launcher on shells
 # that carry the labels but no credentials (2026-12-05). CREDENTIAL_VARS above stays broad —
 # it decides what gets COPIED into the new window, and copying harmless labels along is fine.
-ROUTE_VARS = re.compile(r'^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|CLAUDE_CODE_USE_(VERTEX|BEDROCK|FOUNDRY)|CLAUDE_CODE_OAUTH_TOKEN)$')
+# A bare ANTHROPIC_BASE_URL is a whole route only on loopback (that token-less local proxy):
+# Claude Desktop's Code tab carries a REMOTE gateway URL whose key it supplies out of band, so
+# inheriting the URL alone started a child that was not logged in (2026-12-21).
+KEY_VARS = re.compile(r'^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_USE_(VERTEX|BEDROCK|FOUNDRY)|CLAUDE_CODE_OAUTH_TOKEN)$')
+LOOPBACK = {'localhost', '127.0.0.1', '::1'}
+
+
+def keyless_remote(env: dict[str, str]) -> bool:
+    """A remote gateway URL with no key/token beside it: half a route, never inheritable."""
+    url = env.get('ANTHROPIC_BASE_URL')
+    return bool(url) and urlparse(url).hostname not in LOOPBACK and not any(
+        v for k, v in env.items() if KEY_VARS.match(k))
 
 
 def has_route(env: dict[str, str]) -> bool:
-    return any(v for k, v in env.items() if ROUTE_VARS.match(k))
+    return any(v for k, v in env.items() if KEY_VARS.match(k)) or (
+        bool(env.get('ANTHROPIC_BASE_URL')) and not keyless_remote(env))
 
 SHELLS = {'sh', 'bash', 'zsh', 'fish', 'dash', 'ksh', 'tcsh', 'csh', 'login', 'tmux', 'screen'}
 SCRIPT_SHELLS = {'sh', 'bash', 'zsh', 'fish', 'dash', 'ksh'}   # `bash some-launcher` is a launcher

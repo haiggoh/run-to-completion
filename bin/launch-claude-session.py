@@ -330,6 +330,10 @@ def resolve(a: argparse.Namespace, route: lr.Route, inherited: dict[str, str]) -
     if want == 'auto' and os.environ.get('JOYIA_KEYSWITCH_SESSION') == '1':
         # inherit would copy the gateway URL but not the helper-served key: mirror the lean route
         return 'launcher', ['claude-cloud-lean']
+    if want in ('auto', 'inherit') and lr.keyless_remote(inherited):
+        die(f'--route {want}: this session\'s gateway URL ({lr.lane_of(inherited)}) has no key in the '
+            'environment (Claude Desktop supplies it out of band), so an inherited window would start '
+            'not logged in; pass --route launcher (see --route-info) or --route login')
     if want == 'auto':
         if route.inside_session and route.kind in ('wrapper', 'env'):
             want = 'inherit' if has_creds else 'launcher'

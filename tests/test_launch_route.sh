@@ -54,6 +54,12 @@ r=0; has out 'inside_session=False' && has out 'kind=login' || r=1; check $r "no
 echo "== review fixes: route variables without a token, script launchers =="
 fx url "{\"ancestry\":[$SH,$CL,$LOGIN],\"env\":{\"ANTHROPIC_BASE_URL\":\"http://localhost:4141\"},\"logged_in_clean\":true}"; cls url
 r=0; has url 'kind=env' && has url 'lane=localhost:4141' || r=1; check $r "a base URL alone (token-less local proxy) is an env route, not login"
+fx url4 "{\"ancestry\":[$SH,$CL,$LOGIN],\"env\":{\"ANTHROPIC_BASE_URL\":\"http://127.0.0.1:4141\"},\"logged_in_clean\":false}"; cls url4
+has url4 'kind=env'; check $? "a 127.0.0.1 base URL alone is a token-less local proxy => env"
+# Claude Desktop (2026-12-21): the Code tab's env carries a REMOTE gateway URL but its key is
+# supplied out of band, so inheriting the URL alone starts a child that is not logged in.
+fx rurl "{\"ancestry\":[$SH,$CL,$LOGIN],\"env\":{\"ANTHROPIC_BASE_URL\":\"https://llmgw.example.test\"},\"logged_in_clean\":false}"; cls rurl
+r=0; has rurl 'kind=env' && r=1; has rurl 'kind=none' || r=1; check $r "a REMOTE base URL without any key/token is not an env route"
 fx oat "{\"ancestry\":[$SH,$CL,$LOGIN],\"env\":{\"CLAUDE_CODE_OAUTH_TOKEN\":\"x\"},\"logged_in_clean\":false}"; cls oat
 has oat 'kind=env'; check $? "CLAUDE_CODE_OAUTH_TOKEN counts as a route variable"
 SCRIPT="$TMP/a-rather-long-launcher-script-name-for-testing/gw-claude"; mkdir -p "$(dirname "$SCRIPT")"; : > "$SCRIPT"
