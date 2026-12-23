@@ -2,7 +2,10 @@
 
 ## [1.20.3] — 2026-12-23 — tag-existence probes use output emptiness, not --exit-code after the repo arg
 
-- (release notes go here)
+### Fixed — tag-collision preflight no longer aborts on a git 2.56.1 quirk
+
+- `rtc-ship.sh`'s tag-existence probe used `git ls-remote origin --exit-code refs/tags/<tag>` — with the flag AFTER the repository argument, git 2.56.1 silently ignores `--exit-code` and returns 0 even for a MISSING ref, so a ship run wrongly believed a tag already existed and aborted. Two prior ship runs (free-agents 0.98.x cycle) failed this way.
+- The probe now uses output emptiness — `[ -n "$(git ls-remote origin refs/tags/<tag>)" ]` — which is unambiguous: empty output means the tag does not exist. `rtc-ship.sh`'s own ls-remote calls (lines 2008/2046) already used the flags-before-the-repo form deliberately; this change aligns the help text (bin/rtc-ship.sh --help block and skills/ship-it/SKILL.md) with the code, and the probe guidance now lives next to the calls it governs.
 
 ## [1.20.2] — 2026-12-22 — the load_sensitive mark is per-test
 
