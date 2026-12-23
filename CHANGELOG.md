@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.20.3] — 2026-12-23 — tag-existence probes use output emptiness, not --exit-code after the repo arg
+
+- (release notes go here)
+
 ## [1.20.2] — 2026-12-22 — the load_sensitive mark is per-test
 
 ### Fixed — the gate deselects only the wall-clock tests
