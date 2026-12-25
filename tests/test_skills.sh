@@ -325,8 +325,11 @@ r=0; grep -qF 'child-session grant' <<<"$EUC" && grep -qF 'never stored' <<<"$EU
 check $r "the child-session grant is per run, never stored"
 r=0; grep -qF 'kickoff turn' <<<"$EUC" || r=1
 check $r "foreseeable children start in the kickoff turn"
-r=0; grep -qF 'launch-claude-session' <<<"$EUC" || r=1
-check $r "a child needed later goes through launch-claude-session"
+r=0; grep -qF 'launch-claude-session --surface terminal' <<<"$EUC" || r=1
+check $r "a child needed later goes through launch-claude-session --surface terminal"
+# --surface auto follows the CALLER: from Desktop it opens a draft that waits for Send — a card again
+r=0; grep -qiE 'never `--surface auto`' <<<"$EUC" || r=1
+check $r "the Desktop-draft surface is ruled out for unattended children"
 r=0; grep -qF 'Never leave a card waiting' <<<"$EUC" && grep -qF 'G1' <<<"$EUC" || r=1
 check $r "no route open -> a G1 gate, never a waiting card"
 r=0; grep -qE 'child-session grant.*never stored' "$SKILLS/autopilot/SKILL.md" || r=1

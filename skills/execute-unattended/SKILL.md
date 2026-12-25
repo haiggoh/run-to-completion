@@ -156,8 +156,9 @@ peer message began — most turns after the first. So, with the grant:
 
 1. **Start every child you can foresee in the kickoff turn** (the user's own), as a user-asked start
    whose brief names the grant.
-2. **A child needed later** goes through `launch-claude-session` (`terminal-handoff`): a CLI window,
-   proven started, no card. Record its window and session id.
+2. **A child needed later** goes through `launch-claude-session --surface terminal`
+   (`terminal-handoff`): a CLI window, proven started, no card. Never `--surface auto` here — from
+   Desktop it opens a draft that waits for Send. Record its window and session id.
 3. **Never leave a card waiting.** No grant, no macOS, or a failed launch → a `G1` gate "start <child>
    as its own session" carrying the brief; carry on with other work.
 
