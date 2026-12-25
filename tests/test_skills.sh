@@ -314,5 +314,25 @@ check $r "close-out points at the policy reference"
 r=0; [ "$(grep -r 'through push / through merge' "$SKILLS" 2>/dev/null | wc -l | tr -d ' ')" = "0" ] || r=1
 check $r "the depth cut-off phrase is gone everywhere"
 
+echo "== Case: unattended child sessions never wait on a desktop start card =="
+# A desktop child started on Claude's own initiative waits on a card nobody clicks in an unattended
+# run (user 2026-12-25: "a real dealbreaker for unattended runs"). Each pin keys on the new
+# subsection or the kickoff sentence itself, so a stray mention elsewhere cannot keep it green.
+EUC="$(awk '/^### Starting child sessions/{f=1;next} f&&/^##/{exit} f' "$SKILLS/execute-unattended/SKILL.md")"
+r=0; [ -n "$EUC" ] || r=1
+check $r "execute-unattended has a 'Starting child sessions' subsection"
+r=0; grep -qF 'child-session grant' <<<"$EUC" && grep -qF 'never stored' <<<"$EUC" || r=1
+check $r "the child-session grant is per run, never stored"
+r=0; grep -qF 'kickoff turn' <<<"$EUC" || r=1
+check $r "foreseeable children start in the kickoff turn"
+r=0; grep -qF 'launch-claude-session' <<<"$EUC" || r=1
+check $r "a child needed later goes through launch-claude-session"
+r=0; grep -qF 'Never leave a card waiting' <<<"$EUC" && grep -qF 'G1' <<<"$EUC" || r=1
+check $r "no route open -> a G1 gate, never a waiting card"
+r=0; grep -qE 'child-session grant.*never stored' "$SKILLS/autopilot/SKILL.md" || r=1
+check $r "autopilot kickoff asks the child-session grant"
+r=0; grep -qE 'child-session grant.*never stored' "$SKILLS/run-to-completion/SKILL.md" || r=1
+check $r "run-to-completion asks the child-session grant up front"
+
 echo; echo "PASS=$pass FAIL=$fail"
 [ "$fail" -eq 0 ]

@@ -147,6 +147,20 @@ reconcile records the finished phases made stale; finish leftover docs or gates 
 files the delegate will not touch. Never edit a file it may write, and never run full suites or mutation batteries against
 the tree it is working in. Keep interim changes in their own commit so its eventual diff stays readable.
 
+### Starting child sessions (Claude Desktop)
+
+A desktop session Claude proposes or offers waits on a **start card** nobody clicks in an unattended
+run; it starts at once only when the user asked in words, which the kickoff's **child-session grant**
+is (this run only, never stored). The app also refuses a start on any turn a background notice or a
+peer message began — most turns after the first. So, with the grant:
+
+1. **Start every child you can foresee in the kickoff turn** (the user's own), as a user-asked start
+   whose brief names the grant.
+2. **A child needed later** goes through `launch-claude-session` (`terminal-handoff`): a CLI window,
+   proven started, no card. Record its window and session id.
+3. **Never leave a card waiting.** No grant, no macOS, or a failed launch → a `G1` gate "start <child>
+   as its own session" carrying the brief; carry on with other work.
+
 ## What autonomy does not relax
 
 Destructive or hard-to-reverse actions still need explicit confirmation. This includes deleting data, force-pushing, publishing to a shared or public destination, or changing shared infrastructure. Get that authorization in the up-front question pass so the loop does not stall on it late.
