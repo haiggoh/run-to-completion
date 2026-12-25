@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.21.0] — 2026-12-25 — unattended runs start child sessions without a desktop start card
+
+### Added — the child-session grant
+- **An unattended run in Claude Desktop no longer stalls on a session start card.** A session Claude
+  proposes or offers waits on a card until someone clicks it, and in an unattended run nobody does —
+  every child session stopped the run (user, 2026-12-25: "a real dealbreaker for unattended runs";
+  the terminal CLI never had the problem). `autopilot` and `run-to-completion` now ask one more
+  kickoff question, the **child-session grant** ("may this run start child sessions for independent
+  work without asking each time?"). It covers that run only and is never stored, like the real-bug
+  question beside it.
+- `execute-unattended` gains **Starting child sessions**, three rules:
+  1. Start every child you can foresee **in the kickoff turn**, as a user-asked start naming the
+     grant. The app refuses a start on any turn a background notice or a peer message began, which
+     is most turns of an unattended run, so the kickoff turn is the one that works.
+  2. A child needed later goes through **`launch-claude-session --surface terminal`**: a verified
+     Terminal window running the CLI, with no card. Never `--surface auto` there: from Desktop it
+     opens a draft that waits for Send, which is the same stall again.
+  3. **Never leave a card waiting.** With no grant, no macOS, or a failed launch, the run records a
+     `G1` gate carrying the brief and keeps working.
+- `tests/test_skills.sh` pins all of it (8 new checks, 82 total). Each pin was mutation-tested
+  against a green baseline: all 8 mutations went RED, each through its own check.
+
+### Not tested
+- No real unattended run was driven through the new rules end to end; the change is skill guidance,
+  so it takes effect the next time an agent follows it. `launch-claude-session --route-info` from a
+  Desktop session reports `route=none`, which with the default `--route auto` means "inherit this
+  session's credentials". No window was opened to prove a launch from Desktop.
+
 ## [1.20.4] — 2026-12-23 — fix: launch-claude-session never inherits a keyless remote gateway URL
 
 ### Fixed — a window launched from Claude Desktop started "Not logged in"
