@@ -486,6 +486,15 @@ class CliContract(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("SELF-TEST", r.stdout)
 
+    def test_self_test_passes_under_hardened_git(self):
+        # 2026-12-27: Claude Code injects GIT_CONFIG_PARAMETERS safe.bareRepository=explicit; the
+        # self-test's own scratch bare repo was then refused (git -C <bare> exits 128). Unmarked on
+        # purpose: the ship gate must run it.
+        r = run_watch(["--self-test"], env={"GIT_CONFIG_PARAMETERS": "'safe.bareRepository=explicit'"},
+                      timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("SELF-TEST", r.stdout)
+
     def test_stall_below_30_is_refused(self):
         # obs 0237: the shipped stall threshold is >=30 min; watch-until is the ONE
         # enforced watch route and refuses smaller values

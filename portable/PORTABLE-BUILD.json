@@ -147,7 +147,7 @@
     "scripts/rtc-ship.sh": "821b9e29bf6a5f1a70194dd4769c7701d1b66e367745ba86922ffdf55af44ecf",
     "scripts/rtc_changelog.py": "cefc33d4de49e0df15941642076f59fb3b2097896737e57acce495ce3e78181b",
     "scripts/rtc_version_surface.py": "f4ddab237ed547daab0ad8447dd0b230aeacab85b27d7851e2b4e9a9c4d819c2",
-    "scripts/watch-until": "cde4a2d85b8527493ce0b7feab36fd1e75609e1aedb29a888bb99721bffac2ec",
+    "scripts/watch-until": "15caca14a3e3711144d47bbd55ba55bdd47fd07e6ce2f448bfb92cc2594508ce",
     "skills/autopilot/SKILL.md": "88036b8b113707367f157fd1d0b7ccae3643b8dc2cf4611586d10b6838c48789",
     "skills/close-out-the-run/SKILL.md": "7a0cfc18b034716e67ae85f41a1eadab94ed7e0aa5a797d06dd4f9d548a0b259",
     "skills/execute-unattended/SKILL.md": "24552ebc61190c5a618730db57cf4f22093a7af0bebffc5828bb37a315f8b2ce",
@@ -159,7 +159,7 @@
     "skills/ungate-queue/SKILL.md": "aa49963534e95785908b87d25d7739b0c5a95f5b1c6c9b11a2e53fe8d0e652e4"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "6ba230ac733c817f0eea9dc82265c8260c67bb43",
+  "source_commit": "f3f571f849d9433dd6ff041c8498fa997f0ed0f7",
   "source_repo": "haiggoh/run-to-completion",
   "transform_version": "1"
 }
