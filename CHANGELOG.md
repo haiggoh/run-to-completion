@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.21.1] — 2026-12-27 — watch-until self-test passes under hardened git
+
+### Fixed — `watch-until --self-test` passes when git refuses implicit bare repos
+- **The self-test opts its own scratch bare repo in.** Claude Code runs every session with
+  `safe.bareRepository=explicit` in `GIT_CONFIG_PARAMETERS`, so git refuses `-C` into a bare
+  repository with exit 128. The self-test points its throwaway bare repo's HEAD at `main` that way,
+  so `--self-test` failed in every session. It now passes `-c safe.bareRepository=all` for that one
+  call. Nothing else changes: the opt-in applies only to the self-test's own temporary repo.
+- New test `test_self_test_passes_under_hardened_git` runs the self-test under the hardened setting
+  and is not marked `load_sensitive`, so the ship gate runs it. Repos that vendor the watch kit
+  (free-agents) pick the fix up with their next `door-kit vendor --kit watch`.
+
 ## [1.21.0] — 2026-12-25 — unattended runs start child sessions without a desktop start card
 
 ### Added — the child-session grant
